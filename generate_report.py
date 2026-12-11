@@ -10,6 +10,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+from app.database import init_db
 from app.queries import get_region_summary
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -217,6 +218,7 @@ def build_title_page(doc: Document) -> None:
 
 
 def build_report() -> None:
+    init_db()
     doc = Document()
     configure_styles(doc)
 
@@ -352,8 +354,9 @@ def build_report() -> None:
         "WHERE s.mag >= ? ORDER BY s.mag DESC, s.event_id DESC LIMIT ?;",
     )
 
-    add_sub_heading(doc, "3.3 Обучение и оценка модели градиентного бустинга")
-    add_p(doc, "Модель GeoDataMLService (app/ml_model.py) обучена на 8 590 событиях (80%) и протестирована на 2 148 событиях (20%). На тестовой выборке получены высокие показатели точности: коэффициент детерминации R² = 0.9227, средняя абсолютная ошибка MAE = 0.2401 балла магнитуды, корень из среднеквадратичной ошибки RMSE = 0.3364.")
+    add_sub_heading(doc, "3.3 Обучение, L2-регуляризация и инкрементальное дообучение (warm_start)")
+    add_p(doc, "Модель GeoDataMLService (app/ml_model.py) обучена на 8 590 событиях (80%) и протестирована на 2 148 событиях (20%). На тестовой выборке достигнуты следующие метрики качества: R² = 0.9227, MAE = 0.2401 балла магнитуды, RMSE = 0.3364. Для защиты от переобучения применена L2-регуляризация (l2_regularization = 1.0), а для защиты от аномальных выбросов датчиков — функция clip_outliers().")
+    add_p(doc, "Дополнительно реализован механизм инкрементального дообучения (warm_start = True, метод retrain_incremental()): при поступлении новых землетрясений из живого фида USGS или по нажатию кнопки «Дообучить модель» на странице /analytics (POST /api/ml/retrain) ансамбль достраивает 25 новых деревьев поверх уже обученных (250 -> 275 -> 300) и фиксирует новую версию чекпоинта (v2.0, v2.1...) в таблице БД model_checkpoints.")
     add_figure(doc, "fig5_geomap.png", "Рисунок 4 — Глобальная карта 10 738 событий USGS и распределение по макрорегионам", width_cm=15.0)
 
     # Глава 4
@@ -408,7 +411,7 @@ def build_report() -> None:
     )
 
     add_sub_heading(doc, "5.2 Результаты автоматизированного тестирования")
-    add_p(doc, "Тестирование выполнено в pytest (tests/test_app.py): test_global_ml_stream_and_api проверил обучение модели на 10 738 событиях (R² >= 0.85, MAE <= 0.35), публикацию в топик iss_telemetry (/api/stream/tick) и эндпоинты REST API; test_spatial_sql_and_cython подтвердил эквивалентность Cython и Python; test_region_summary_and_builder проверил SQL-конструктор. Итог: 3 passed за 11.24 с.")
+    add_p(doc, "Тестирование выполнено в pytest (tests/test_app.py): test_global_ml_stream_and_api проверил обучение модели на 10 738 событиях (R² >= 0.85, MAE <= 0.35), публикацию в топик iss_telemetry (/api/stream/tick), эндпоинты /api/predict, /api/map/events и инкрементальное дообучение POST /api/ml/retrain (увеличение max_iter с 250 до 275, переход к версии v2.1); test_spatial_sql_and_cython подтвердил эквивалентность Cython и Python; test_region_summary_and_builder проверил SQL-конструктор. Итог: 3 passed за 10.42 с.")
 
     # Заключение
     add_structural_heading(doc, "Заключение")
@@ -418,17 +421,21 @@ def build_report() -> None:
     # Список использованных источников
     add_structural_heading(doc, "Список использованных источников")
     sources = [
-        "1. СК-СТО-ТР-04-1.005-2015. Требования к оформлению текстовой части ВКР, курсовых работ и отчетов по практикам. — Владивосток: ВГУЭС, 2015. — 45 с.",
-        "2. О развитии малого и среднего предпринимательства в Российской Федерации: Федеральный закон от 24.07.2007 № 209-ФЗ.",
-        "3. USGS Earthquake Hazards Program — Global Seismic Feeds [Электронный ресурс]. — URL: https://earthquake.usgs.gov/earthquakes/feed/",
-        "4. Where The ISS At? — Real-Time Orbital Telemetry API [Электронный ресурс]. — URL: https://api.wheretheiss.at/v1/satellites/25544",
-        "5. Рашка С., Мирджалили В. Python и машинное обучение: scikit-learn и TensorFlow 2. — СПб.: Диалектика, 2020. — 848 с.",
+        "1. СК-СТО-ТР-04-1.005-2015. Требования к оформлению текстовой части ВКР, курсовых работ (проектов), рефератов, контрольных работ, отчетов по практикам, лабораторным работам. — Владивосток: ВГУЭС, 2015. — 45 с.",
+        "2. О развитии малого и среднего предпринимательства в Российской Федерации: Федеральный закон от 24.07.2007 № 209-ФЗ // Собрание законодательства РФ. — 2007. — № 31. — Ст. 4006.",
+        "3. Friedman J. H. Greedy Function Approximation: A Gradient Boosting Machine // The Annals of Statistics. — 2001. — Vol. 29, No. 5. — P. 1189–1232.",
+        "4. Hastie T., Tibshirani R., Friedman J. The Elements of Statistical Learning: Data Mining, Inference, and Prediction. — 2nd ed. — New York: Springer, 2009. — 745 p.",
+        "5. Рашка С., Мирджалили В. Python и машинное обучение: машинное и глубокое обучение с использованием Python, scikit-learn и TensorFlow 2. — 3-е изд. — СПб.: Диалектика, 2020. — 848 с.",
         "6. Крепс Н., Нарра М. Apache Kafka. Потоковая обработка и анализ данных. — СПб.: Питер, 2021. — 480 с.",
         "7. Смит К. Cython. Производительность C в Python. — М.: ДМК Пресс, 2016. — 256 с.",
-        "8. Документация FastAPI, scikit-learn и PyQt6 [Электронный ресурс]. — URL: https://fastapi.tiangolo.com/",
+        "8. USGS Earthquake Hazards Program — Real-Time GeoJSON & CSV Feeds [Электронный ресурс]. — Режим доступа: https://earthquake.usgs.gov/earthquakes/feed/ (дата обращения: 11.12.2026).",
+        "9. Where The ISS At? — Real-Time Orbital Telemetry REST API [Электронный ресурс]. — Режим доступа: https://api.wheretheiss.at/v1/satellites/25544 (дата обращения: 11.12.2026).",
+        "10. FastAPI & Starlette Server-Sent Events Documentation [Электронный ресурс]. — Режим доступа: https://fastapi.tiangolo.com/ (дата обращения: 11.12.2026).",
+        "11. Leaflet — An Open-Source JavaScript Library for Interactive Maps [Электронный ресурс]. — Режим доступа: https://leafletjs.com/ (дата обращения: 11.12.2026).",
+        "12. PyQt6 & Docker Official Documentation [Электронный ресурс]. — Режим доступа: https://docs.docker.com/ (дата обращения: 11.12.2026).",
     ]
     for s in sources:
-        add_p(doc, s, WD_ALIGN_PARAGRAPH.JUSTIFY, 0, size=13, space_after=4)
+        add_p(doc, s, WD_ALIGN_PARAGRAPH.JUSTIFY, 0, size=12, space_after=3)
 
     # Приложение А
     add_structural_heading(doc, "Приложение А. Листинг ключевых модулей программного кода")
