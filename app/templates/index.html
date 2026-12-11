@@ -1,5 +1,15 @@
 {% extends "base.html" %}
 {% block content %}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<div class="card">
+    <h2>Интерактивная карта мира: МКС (NASA ISS) + События USGS + ML-прогноз по клику</h2>
+    <p>Нажмите в любую точку карты, чтобы подставить координаты и сразу получить ML-прогноз магнитуды. Синий маркер — текущая орбита МКС, цветные точки — глобальные события USGS (кликните по точке для деталей).</p>
+    <div id="world-map" style="height: 430px; width: 100%; border-radius: 6px; border: 1px solid #cbd5e1;"></div>
+    <div id="map-click-info" class="alert" style="margin-top: 12px; display: none;"></div>
+</div>
+
 <div class="card">
     <h2>Поток реального времени: топик <code>iss_telemetry</code> <span class="live-badge">LIVE SSE</span></h2>
     <p>Брокер событий (offset: <b id="broker-offset">{{ broker_offsets.iss_telemetry }}</b>) в реальном времени получает координаты МКС (NASA ISS) и через Cython вычисляет расстояние до ближайшего глобального события USGS.</p>
@@ -38,13 +48,13 @@
     </div>
     {% endif %}
     <form method="post" action="/predict-web" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
-        <div><label>Широта (Latitude, -90..90)</label><input type="number" step="0.001" name="latitude" value="53.0195" required></div>
-        <div><label>Долгота (Longitude, -180..180)</label><input type="number" step="0.001" name="longitude" value="158.6503" required></div>
-        <div><label>Глубина очага (Depth, км)</label><input type="number" step="0.1" name="depth" value="45.0" required></div>
+        <div><label>Широта (Latitude, -90..90)</label><input id="in-lat" type="number" step="0.001" name="latitude" value="53.0195" required></div>
+        <div><label>Долгота (Longitude, -180..180)</label><input id="in-lon" type="number" step="0.001" name="longitude" value="158.6503" required></div>
+        <div><label>Глубина очага (Depth, км)</label><input id="in-depth" type="number" step="0.1" name="depth" value="45.0" required></div>
         <div><label>Число станций (NST)</label><input type="number" step="1" name="nst" value="35" required></div>
         <div><label>Азимутальный разрыв (Gap)</label><input type="number" step="1" name="gap" value="85" required></div>
         <div><label>Среднеквадр. невязка (RMS)</label><input type="number" step="0.01" name="rms" value="0.65" required></div>
-        <div><button type="submit">Рассчитать прогноз</button></div>
+        <div><button type="submit">Рассчитать прогноз и сохранить</button></div>
     </form>
 </div>
 
@@ -72,12 +82,80 @@
 </div>
 
 <script>
+const map = L.map('world-map').setView([25, 20], 2);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 18,
+    attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+let issMarker = null;
+let clickMarker = null;
+
+function updateIssMarker(iss) {
+    if (!iss) return;
+    const pos = [iss.latitude, iss.longitude];
+    const html = `<b>МКС (NASA ISS)</b><br>Широта: ${iss.latitude}<br>Долгота: ${iss.longitude}<br>Высота: ${iss.altitude} км<br>Ближайшее событие: ${iss.nearest_place} (${iss.nearest_event_km} км)`;
+    if (!issMarker) {
+        issMarker = L.circleMarker(pos, {
+            radius: 9, color: '#1d4ed8', fillColor: '#3b82f6', fillOpacity: 0.9, weight: 2
+        }).addTo(map).bindPopup(html);
+    } else {
+        issMarker.setLatLng(pos).setPopupContent(html);
+    }
+}
+
+fetch('/api/map/events?limit=350')
+    .then(r => r.json())
+    .then(data => {
+        if (data.iss) updateIssMarker(data.iss);
+        for (const ev of data.events) {
+            const color = ev.mag >= 5.0 ? '#dc2626' : (ev.mag >= 4.0 ? '#ea580c' : '#16a34a');
+            L.circleMarker([ev.latitude, ev.longitude], {
+                radius: Math.max(4, ev.mag * 1.4),
+                color: color,
+                fillColor: color,
+                fillOpacity: 0.65,
+                weight: 1
+            }).addTo(map).bindPopup(
+                `<b>${ev.place}</b><br>Магнитуда: <b>${ev.mag}</b><br>Глубина: ${ev.depth} км<br>Координаты: ${ev.latitude}, ${ev.longitude}`
+            );
+        }
+    });
+
+map.on('click', async (e) => {
+    const lat = Number(e.latlng.lat.toFixed(4));
+    const lon = Number(e.latlng.lng.toFixed(4));
+    const depth = Number(document.getElementById('in-depth').value || 35);
+
+    document.getElementById('in-lat').value = lat;
+    document.getElementById('in-lon').value = lon;
+
+    if (!clickMarker) {
+        clickMarker = L.marker([lat, lon]).addTo(map);
+    } else {
+        clickMarker.setLatLng([lat, lon]);
+    }
+
+    const resp = await fetch('/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ latitude: lat, longitude: lon, depth: depth })
+    });
+    const res = await resp.json();
+    const msg = `Выбрана точка (${lat}, ${lon}), глубина ${depth} км → ML-прогноз магнитуды: <b>${res.predicted_mag}</b> (${res.risk_level})`;
+    clickMarker.bindPopup(msg).openPopup();
+    const box = document.getElementById('map-click-info');
+    box.innerHTML = msg;
+    box.style.display = 'block';
+});
+
 if (window.EventSource) {
     const es = new EventSource('/api/stream/events');
     es.onmessage = (e) => {
         const msg = JSON.parse(e.data);
         if (msg.topic !== 'iss_telemetry') return;
         document.getElementById('broker-offset').textContent = msg.offset + 1;
+        updateIssMarker(msg.payload);
         const tbody = document.getElementById('stream-tbody');
         const tr = document.createElement('tr');
         tr.innerHTML = `<td>#${msg.offset}</td><td>${msg.timestamp}</td><td>${msg.payload.latitude}, ${msg.payload.longitude}</td><td>${msg.payload.altitude} км / ${msg.payload.velocity} км/ч</td><td>${msg.payload.nearest_place}</td><td><b>${msg.payload.nearest_event_km} км</b></td>`;

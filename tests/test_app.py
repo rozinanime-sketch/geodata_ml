@@ -47,6 +47,11 @@ def test_global_ml_stream_and_api(tmp_path: Path) -> None:
         assert geo.status_code == 200
         assert geo.json()["count"] > 0
 
+        mp = client.get("/api/map/events", params={"limit": 50})
+        assert mp.status_code == 200
+        assert len(mp.json()["events"]) == 50
+        assert mp.json()["iss"] is not None
+
 
 def test_spatial_sql_and_cython() -> None:
     lats = np.array([53.02, 35.68, 48.85, -33.86], dtype=np.float64)

@@ -218,6 +218,26 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             "broker_offsets": broker.offsets,
         }
 
+    @app.get("/api/map/events")
+    def api_map_events(limit: int = 350) -> dict[str, Any]:
+        """Возвращает глобальные сейсмособытия и текущую позицию МКС для интерактивной карты."""
+        events = fetch_all(
+            """
+            SELECT event_id, latitude, longitude, depth, mag, place, event_time
+            FROM seismic_events
+            WHERE mag >= 3.0
+            ORDER BY mag DESC, event_id DESC
+            LIMIT ?
+            """,
+            (max(1, min(int(limit), 1000)),),
+            db_path=app.state.db_path,
+        )
+        iss = broker.consume_recent("iss_telemetry", limit=1)
+        return {
+            "events": events,
+            "iss": iss[0]["payload"] if iss else None,
+        }
+
     @app.get("/login", response_class=HTMLResponse)
     def login_page(request: Request):
         return templates.TemplateResponse(request, "login.html", {"error": None, "user": None})
