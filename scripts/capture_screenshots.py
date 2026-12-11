@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
 from app.main import create_app
 
-ASSETS_DIR = Path(__file__).resolve().parent / "report_assets"
+ASSETS_DIR = ROOT_DIR / "docs" / "report_assets"
 ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
 

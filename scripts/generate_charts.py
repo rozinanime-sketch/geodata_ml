@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
@@ -9,10 +10,13 @@ import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import pandas as pd
 
+ROOT_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT_DIR))
+
 from app.database import fetch_all
 from app.queries import get_region_summary
 
-ASSETS_DIR = Path(__file__).resolve().parent / "report_assets"
+ASSETS_DIR = ROOT_DIR / "docs" / "report_assets"
 ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
 

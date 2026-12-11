@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from docx import Document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -10,12 +11,14 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(BASE_DIR))
+
 from app.database import init_db
 from app.queries import get_region_summary
 
-BASE_DIR = Path(__file__).resolve().parent
-ASSETS_DIR = BASE_DIR / "report_assets"
-OUTPUT_DOCX = BASE_DIR / "Отчет_по_практике_Рожин_GeoData_ML.docx"
+ASSETS_DIR = BASE_DIR / "docs" / "report_assets"
+OUTPUT_DOCX = BASE_DIR / "docs" / "Отчет_по_практике_Рожин_GeoData_ML.docx"
 
 
 def set_cell_shading(cell, fill_hex: str) -> None:
