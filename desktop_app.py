@@ -1,11 +1,11 @@
-"""Десктопное приложение реального времени GeoStream ML на PyQt6 (NASA ISS + USGS + Kafka-поток)."""
+"""Десктопное приложение реального времени GeoStream ML на PyQt6 (без авторизации)."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QFont
 import matplotlib
 matplotlib.use("QtAgg")
@@ -21,7 +21,6 @@ from PyQt6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMainWindow,
-    QMessageBox,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -31,23 +30,22 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from app.database import DB_PATH, fetch_all, fetch_one, get_connection, hash_password, init_db
+from app.database import DB_PATH, fetch_all, get_connection, init_db
 from app.ml_model import GeoDataMLService, MODEL_PATH
-from app.queries import build_and_execute_geo_query, get_region_summary, get_user_prediction_history
+from app.queries import build_and_execute_geo_query, get_prediction_history, get_region_summary
 from app.stream_broker import KafkaLikeBroker, process_iss_tick
 
 
 class GeoStreamDesktopWindow(QMainWindow):
-    """Главное окно десктопного клиента GeoStream ML с живым потоком МКС."""
+    """Главное окно десктопного клиента GeoStream ML с живым потоком МКС и картой."""
 
-    def __init__(self, db_path: Path | str = DB_PATH, auto_login_admin: bool = True) -> None:
+    def __init__(self, db_path: Path | str = DB_PATH) -> None:
         super().__init__()
         self.db_path = db_path
         init_db(self.db_path)
         self.ml_service = GeoDataMLService(MODEL_PATH)
         self.ml_service.load_or_train(db_path=self.db_path)
         self.broker = KafkaLikeBroker()
-        self.current_user: dict | None = None
 
         self.setWindowTitle("GeoStream ML — Потоковый клиент (NASA ISS + USGS + PyQt6)")
         self.resize(1160, 740)
@@ -56,11 +54,9 @@ class GeoStreamDesktopWindow(QMainWindow):
 
         self.stream_timer = QTimer(self)
         self.stream_timer.timeout.connect(self._tick_stream)
-
-        if auto_login_admin:
-            self.login_input.setText("admin")
-            self.pass_input.setText("admin123")
-            self._handle_login()
+        self._tick_stream()
+        self._refresh_all()
+        self.stream_timer.start(4000)
 
     def _apply_styles(self) -> None:
         self.setStyleSheet(
@@ -95,23 +91,17 @@ class GeoStreamDesktopWindow(QMainWindow):
         top_bar = QHBoxLayout()
         title_lbl = QLabel("GeoStream ML | Поток NASA ISS & Глобальный сейсмомониторинг (10 738 событий)")
         title_lbl.setObjectName("HeaderTitle")
-        self.user_lbl = QLabel("Не выполнен вход")
         top_bar.addWidget(title_lbl)
         top_bar.addStretch()
-        top_bar.addWidget(self.user_lbl)
         root_layout.addLayout(top_bar)
 
         self.tabs = QTabWidget()
         root_layout.addWidget(self.tabs)
 
-        self._build_login_tab()
         self._build_map_tab()
         self._build_stream_tab()
         self._build_sql_tab()
         self._build_analytics_tab()
-
-        for idx in (1, 2, 3, 4):
-            self.tabs.setTabEnabled(idx, False)
 
     def _build_map_tab(self) -> None:
         tab = QWidget()
@@ -159,7 +149,7 @@ class GeoStreamDesktopWindow(QMainWindow):
         self.map_canvas.draw_idle()
 
     def _on_map_click(self, event) -> None:
-        if event.xdata is None or event.ydata is None or not self.current_user:
+        if event.xdata is None or event.ydata is None:
             return
         lon = round(float(event.xdata), 4)
         lat = round(float(event.ydata), 4)
@@ -174,36 +164,12 @@ class GeoStreamDesktopWindow(QMainWindow):
         iss_lon = iss_rows[0]["longitude"] if iss_rows else None
         self._draw_desktop_map(iss_lat=iss_lat, iss_lon=iss_lon, click_pt=(lat, lon))
 
-    def _build_login_tab(self) -> None:
-        tab = QWidget()
-        layout = QVBoxLayout(tab)
-        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        box = QWidget()
-        box.setFixedWidth(400)
-        form = QFormLayout(box)
-
-        self.login_input = QLineEdit()
-        self.login_input.setPlaceholderText("admin / analyst1 / viewer1")
-        self.pass_input = QLineEdit()
-        self.pass_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self.pass_input.setPlaceholderText("admin123 / analyst123 / viewer123")
-
-        btn_login = QPushButton("Войти в систему")
-        btn_login.clicked.connect(self._handle_login)
-
-        form.addRow("Логин:", self.login_input)
-        form.addRow("Пароль:", self.pass_input)
-        form.addRow(btn_login)
-        layout.addWidget(box)
-        self.tabs.addTab(tab, "Авторизация")
-
     def _build_stream_tab(self) -> None:
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
         stream_bar = QHBoxLayout()
-        self.stream_lbl = QLabel("Топик iss_telemetry (Kafka-поток): ожидание данных МКС...")
+        self.stream_lbl = QLabel("Топик iss_telemetry: ожидание данных МКС...")
         self.stream_lbl.setStyleSheet("font-weight: bold; padding: 8px; background: #e0f2fe; color: #0f2942; border-radius: 4px;")
         btn_tick = QPushButton("Получить событие МКС")
         btn_tick.clicked.connect(self._tick_stream)
@@ -315,34 +281,6 @@ class GeoStreamDesktopWindow(QMainWindow):
         layout.addWidget(self.region_table)
         self.tabs.addTab(tab, "Геоаналитика")
 
-    def _handle_login(self) -> None:
-        username = self.login_input.text().strip()
-        password = self.pass_input.text()
-        user = fetch_one(
-            """
-            SELECT u.user_id, u.username, u.full_name, u.password_hash, r.role_name
-            FROM users u
-            JOIN roles r ON r.role_id = u.role_id
-            WHERE u.username = ?
-            """,
-            (username,),
-            db_path=self.db_path,
-        )
-        if not user or user["password_hash"] != hash_password(password):
-            QMessageBox.warning(self, "Ошибка входа", "Неверный логин или пароль")
-            return
-
-        self.current_user = user
-        self.user_lbl.setText(f"{user['full_name']} ({user['role_name']})")
-        self.tabs.setTabEnabled(1, True)
-        self.tabs.setTabEnabled(2, True)
-        self.tabs.setTabEnabled(3, user["role_name"] in ("admin", "analyst"))
-        self.tabs.setTabEnabled(4, True)
-        self.tabs.setCurrentIndex(1)
-        self._tick_stream()
-        self._refresh_all()
-        self.stream_timer.start(4000)
-
     def _tick_stream(self) -> None:
         msg = process_iss_tick(self.broker, db_path=self.db_path)
         p = msg["payload"]
@@ -366,8 +304,6 @@ class GeoStreamDesktopWindow(QMainWindow):
                 self.stream_table.setItem(i, j, QTableWidgetItem(str(val)))
 
     def _run_prediction(self) -> None:
-        if not self.current_user:
-            return
         res = self.ml_service.predict(
             latitude=self.lat_in.value(),
             longitude=self.lon_in.value(),
@@ -378,12 +314,11 @@ class GeoStreamDesktopWindow(QMainWindow):
             conn.execute(
                 """
                 INSERT INTO prediction_logs (
-                    user_id, latitude, longitude, depth, nst, gap, rms,
+                    latitude, longitude, depth, nst, gap, rms,
                     predicted_mag, risk_level, model_version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    self.current_user["user_id"],
                     self.lat_in.value(),
                     self.lon_in.value(),
                     self.depth_in.value(),
@@ -427,22 +362,20 @@ class GeoStreamDesktopWindow(QMainWindow):
                 self.sql_table.setItem(i, j, QTableWidgetItem(str(val)))
 
     def _refresh_all(self) -> None:
-        if self.current_user:
-            hist = get_user_prediction_history(self.current_user["user_id"], db_path=self.db_path)
-            self.history_table.setRowCount(len(hist))
-            for i, h in enumerate(hist):
-                vals = [
-                    f"#{h['log_id']}",
-                    f"{h['latitude']}, {h['longitude']}",
-                    h["depth"],
-                    h["predicted_mag"],
-                    h["risk_level"],
-                ]
-                for j, val in enumerate(vals):
-                    self.history_table.setItem(i, j, QTableWidgetItem(str(val)))
+        hist = get_prediction_history(db_path=self.db_path)
+        self.history_table.setRowCount(len(hist))
+        for i, h in enumerate(hist):
+            vals = [
+                f"#{h['log_id']}",
+                f"{h['latitude']}, {h['longitude']}",
+                h["depth"],
+                h["predicted_mag"],
+                h["risk_level"],
+            ]
+            for j, val in enumerate(vals):
+                self.history_table.setItem(i, j, QTableWidgetItem(str(val)))
 
-        if self.current_user and self.current_user["role_name"] in ("admin", "analyst"):
-            self._run_sql_builder()
+        self._run_sql_builder()
 
         regs = get_region_summary(db_path=self.db_path)
         self.region_table.setRowCount(len(regs))

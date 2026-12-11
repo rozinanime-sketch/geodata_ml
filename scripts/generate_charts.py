@@ -93,19 +93,16 @@ def make_er_diagram():
     ax.axis("off")
 
     tables = [
-        (0.03, 0.66, 0.23, 0.26, "roles\n----------------\nPK role_id\nrole_name\ndescription"),
-        (0.34, 0.62, 0.25, 0.32, "users\n----------------\nPK user_id\nusername, full_name\nemail, password_hash\nFK role_id"),
-        (0.03, 0.14, 0.25, 0.30, "regions\n----------------\nPK region_id\nname\ndescription"),
-        (0.34, 0.08, 0.29, 0.44, "seismic_events (10 738)\n----------------\nPK event_id\nusgs_id\nFK region_id\nlatitude, longitude\ndepth, mag, nst, gap, rms\nplace, event_time"),
-        (0.70, 0.56, 0.27, 0.38, "prediction_logs\n----------------\nPK log_id\nFK user_id\nlatitude, longitude\ndepth\npredicted_mag\nrisk_level"),
-        (0.70, 0.12, 0.27, 0.34, "iss_telemetry\n----------------\nPK telemetry_id\nlatitude, longitude\naltitude, velocity\nvisibility\nnearest_event_km"),
+        (0.04, 0.56, 0.27, 0.30, "regions\n----------------\nPK region_id\nname\ndescription"),
+        (0.38, 0.44, 0.30, 0.46, "seismic_events (10 738)\n----------------\nPK event_id\nusgs_id\nFK region_id\nlatitude, longitude\ndepth, mag, nst, gap, rms\nplace, event_time"),
+        (0.73, 0.54, 0.24, 0.36, "iss_telemetry\n----------------\nPK telemetry_id\nlatitude, longitude\naltitude, velocity\nvisibility\nnearest_event_km"),
+        (0.08, 0.08, 0.36, 0.30, "prediction_logs\n----------------\nPK log_id\nlatitude, longitude, depth\npredicted_mag, risk_level\nmodel_version, created_at"),
+        (0.54, 0.08, 0.38, 0.30, "model_checkpoints\n----------------\nPK checkpoint_id\nmodel_version, sample_count\nmax_iter, r2_score, mae, rmse\ncreated_at"),
     ]
     for x, y, w, h, txt in tables:
         draw_box(ax, x, y, w, h, txt, "#f8fafc", "#0f2942", fontsize=8)
 
-    draw_arrow(ax, 0.26, 0.78, 0.34, 0.78, "1:N")
-    draw_arrow(ax, 0.28, 0.28, 0.34, 0.28, "1:N")
-    draw_arrow(ax, 0.59, 0.76, 0.70, 0.76, "1:N")
+    draw_arrow(ax, 0.31, 0.70, 0.38, 0.70, "1:N")
 
     plt.tight_layout()
     plt.savefig(ASSETS_DIR / "fig3_er_diagram.png", dpi=200)

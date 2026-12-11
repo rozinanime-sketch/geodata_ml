@@ -14,13 +14,13 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
-from app.database import DB_PATH, fetch_all, fetch_one, get_connection, hash_password, init_db
+from app.database import DB_PATH, fetch_all, get_connection, init_db
 from app.ml_model import GeoDataMLService
 from app.queries import (
     build_and_execute_geo_query,
+    get_prediction_history,
     get_recent_iss_telemetry,
     get_region_summary,
-    get_user_prediction_history,
 )
 from app.stream_broker import KafkaLikeBroker, process_iss_tick, process_usgs_live_tick
 
@@ -40,7 +40,6 @@ class SeismicPredictRequest(BaseModel):
     nst: float = Field(24.0, ge=1.0, le=500.0)
     gap: float = Field(95.0, ge=0.0, le=360.0)
     rms: float = Field(0.55, ge=0.0, le=10.0)
-    user_id: int = 1
 
 
 def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = True) -> FastAPI:
@@ -90,19 +89,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         lifespan=lifespan,
     )
     app.state.db_path = db_path
-
-    def get_current_user(request: Request) -> dict[str, Any]:
-        """Возвращает профиль по умолчанию без обязательной авторизации."""
-        user = fetch_one(
-            """
-            SELECT u.user_id, u.username, u.full_name, u.email, r.role_name
-            FROM users u
-            JOIN roles r ON r.role_id = u.role_id
-            WHERE u.user_id = 1
-            """,
-            db_path=app.state.db_path,
-        )
-        return user or {"user_id": 1, "username": "admin", "full_name": "Рожин И. О.", "role_name": "admin"}
 
     @app.get("/api/health")
     def api_health() -> dict[str, Any]:
@@ -176,12 +162,11 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             conn.execute(
                 """
                 INSERT INTO prediction_logs (
-                    user_id, latitude, longitude, depth, nst, gap, rms,
+                    latitude, longitude, depth, nst, gap, rms,
                     predicted_mag, risk_level, model_version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    payload.user_id,
                     payload.latitude,
                     payload.longitude,
                     payload.depth,
@@ -263,24 +248,14 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             "iss_track": [[r["latitude"], r["longitude"]] for r in reversed(iss_track)],
         }
 
-    @app.get("/login")
-    def login_page():
-        return RedirectResponse(url="/", status_code=303)
-
-    @app.get("/logout")
-    def logout():
-        return RedirectResponse(url="/", status_code=303)
-
     @app.get("/", response_class=HTMLResponse)
     def home_page(request: Request):
-        user = get_current_user(request)
-        history = get_user_prediction_history(user["user_id"], db_path=app.state.db_path)
+        history = get_prediction_history(db_path=app.state.db_path)
         stream_msgs = broker.consume_recent("iss_telemetry", limit=8)
         return templates.TemplateResponse(
             request,
             "index.html",
             {
-                "user": user,
                 "history": history,
                 "last_prediction": None,
                 "stream_msgs": stream_msgs,
@@ -298,19 +273,17 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         gap: float = Form(95.0),
         rms: float = Form(0.55),
     ):
-        user = get_current_user(request)
-
         res = ml_service.predict(latitude=latitude, longitude=longitude, depth=depth, nst=nst, gap=gap, rms=rms)
         conn = get_connection(app.state.db_path)
         try:
             conn.execute(
                 """
                 INSERT INTO prediction_logs (
-                    user_id, latitude, longitude, depth, nst, gap, rms,
+                    latitude, longitude, depth, nst, gap, rms,
                     predicted_mag, risk_level, model_version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (user["user_id"], latitude, longitude, depth, nst, gap, rms, res.predicted_mag, res.risk_level, res.model_version),
+                (latitude, longitude, depth, nst, gap, rms, res.predicted_mag, res.risk_level, res.model_version),
             )
             conn.commit()
         finally:
@@ -321,13 +294,12 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             key=f"web-{latitude:.2f},{longitude:.2f}",
             payload={"predicted_mag": res.predicted_mag, "risk_level": res.risk_level},
         )
-        history = get_user_prediction_history(user["user_id"], db_path=app.state.db_path)
+        history = get_prediction_history(db_path=app.state.db_path)
         stream_msgs = broker.consume_recent("iss_telemetry", limit=8)
         return templates.TemplateResponse(
             request,
             "index.html",
             {
-                "user": user,
                 "history": history,
                 "last_prediction": res,
                 "stream_msgs": stream_msgs,
@@ -343,8 +315,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         max_depth: str = "",
         search_place: str = "",
     ):
-        user = get_current_user(request)
-
         sql_text, rows = build_and_execute_geo_query(
             region_name=region_name or None,
             min_mag=float(min_mag) if min_mag.strip() else None,
@@ -357,7 +327,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             request,
             "admin.html",
             {
-                "user": user,
                 "rows": rows,
                 "sql_text": sql_text,
                 "regions": [r["name"] for r in regions],
@@ -372,7 +341,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
 
     @app.get("/analytics", response_class=HTMLResponse)
     def analytics_page(request: Request):
-        user = get_current_user(request)
         checkpoints = fetch_all(
             "SELECT * FROM model_checkpoints ORDER BY checkpoint_id DESC LIMIT 15",
             db_path=app.state.db_path,
@@ -381,7 +349,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             request,
             "analytics.html",
             {
-                "user": user,
                 "ml_metrics": ml_service.metrics,
                 "regions": get_region_summary(db_path=app.state.db_path),
                 "iss_rows": get_recent_iss_telemetry(limit=10, db_path=app.state.db_path),

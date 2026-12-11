@@ -24,7 +24,6 @@ def capture_web_screenshots() -> None:
 
     app = create_app(enable_background_stream=False)
     with TestClient(app) as client:
-        client.post("/login", data={"username": "admin", "password": "admin123"}, follow_redirects=False)
         client.post("/api/stream/tick")
         client.post(
             "/predict-web",
@@ -61,9 +60,9 @@ def capture_desktop_screenshots() -> None:
     from desktop_app import GeoStreamDesktopWindow
 
     qt_app = QApplication([])
-    win = GeoStreamDesktopWindow(auto_login_admin=True)
+    win = GeoStreamDesktopWindow()
     win._run_prediction()
-    win.tabs.setCurrentIndex(1)  # Вкладка "Карта мира (Клик = ML)"
+    win.tabs.setCurrentIndex(0)  # Вкладка "Карта мира (Клик = ML)"
     win.show()
     qt_app.processEvents()
 
@@ -71,7 +70,7 @@ def capture_desktop_screenshots() -> None:
     win.grab().save(str(out1))
     print("Saved desktop screenshot:", out1)
 
-    win.tabs.setCurrentIndex(3)  # Вкладка "Пространственный SQL"
+    win.tabs.setCurrentIndex(2)  # Вкладка "Пространственный SQL"
     qt_app.processEvents()
     out2 = ASSETS_DIR / "desktop_sql.png"
     win.grab().save(str(out2))

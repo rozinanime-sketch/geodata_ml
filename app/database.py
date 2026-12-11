@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import sqlite3
 from pathlib import Path
 from typing import Any
@@ -19,10 +18,6 @@ DB_PATH = Path(__file__).resolve().parent.parent / "geodata.db"
 CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "usgs_global_earthquakes.csv"
 
 
-def hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode("utf-8")).hexdigest()
-
-
 def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path), timeout=10.0)
     conn.row_factory = sqlite3.Row
@@ -34,23 +29,6 @@ def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
 
 
 SCHEMA_SQL = """
-CREATE TABLE IF NOT EXISTS roles (
-    role_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    role_name TEXT NOT NULL UNIQUE,
-    description TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS users (
-    user_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT NOT NULL UNIQUE,
-    full_name TEXT NOT NULL,
-    email TEXT NOT NULL UNIQUE,
-    password_hash TEXT NOT NULL,
-    role_id INTEGER NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (role_id) REFERENCES roles(role_id)
-);
-
 CREATE TABLE IF NOT EXISTS regions (
     region_id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
@@ -87,7 +65,6 @@ CREATE TABLE IF NOT EXISTS iss_telemetry (
 
 CREATE TABLE IF NOT EXISTS prediction_logs (
     log_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL,
     latitude REAL NOT NULL,
     longitude REAL NOT NULL,
     depth REAL NOT NULL,
@@ -97,8 +74,7 @@ CREATE TABLE IF NOT EXISTS prediction_logs (
     predicted_mag REAL NOT NULL,
     risk_level TEXT NOT NULL,
     model_version TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (user_id) REFERENCES users(user_id)
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS model_checkpoints (
@@ -135,23 +111,7 @@ def init_db(db_path: Path | str = DB_PATH, csv_path: Path | str = CSV_PATH) -> N
         conn.executescript(SCHEMA_SQL)
         cur = conn.cursor()
 
-        if cur.execute("SELECT COUNT(*) FROM roles").fetchone()[0] == 0:
-            cur.executemany(
-                "INSERT INTO roles (role_name, description) VALUES (?, ?)",
-                [
-                    ("admin", "Администратор: управление потоковым брокером, БД и ML-моделью"),
-                    ("analyst", "Геоаналитик: пространственные SQL-запросы и мониторинг потока NASA/USGS"),
-                    ("viewer", "Пользователь: просмотр живого потока МКС и прогноз магнитуды"),
-                ],
-            )
-            cur.executemany(
-                "INSERT INTO users (username, full_name, email, password_hash, role_id) VALUES (?, ?, ?, ?, ?)",
-                [
-                    ("admin", "Рожин И. О.", "rozhin@geostream.local", hash_password("admin123"), 1),
-                    ("analyst1", "Соколов Д. А.", "sokolov@geostream.local", hash_password("analyst123"), 2),
-                    ("viewer1", "Петрова М. С.", "petrova@geostream.local", hash_password("viewer123"), 3),
-                ],
-            )
+        if cur.execute("SELECT COUNT(*) FROM regions").fetchone()[0] == 0:
             cur.executemany(
                 "INSERT INTO regions (region_id, name, description) VALUES (?, ?, ?)",
                 [

@@ -26,8 +26,8 @@ def get_region_summary(db_path: Path | str = DB_PATH) -> list[dict[str, Any]]:
     return fetch_all(query, db_path=db_path)
 
 
-def get_user_prediction_history(user_id: int, db_path: Path | str = DB_PATH) -> list[dict[str, Any]]:
-    """SQL-запрос 2: История ML-прогнозов пользователя."""
+def get_prediction_history(db_path: Path | str = DB_PATH) -> list[dict[str, Any]]:
+    """SQL-запрос 2: История последних ML-прогнозов."""
     query = """
         SELECT
             log_id,
@@ -39,11 +39,10 @@ def get_user_prediction_history(user_id: int, db_path: Path | str = DB_PATH) -> 
             model_version,
             created_at
         FROM prediction_logs
-        WHERE user_id = ?
         ORDER BY log_id DESC
         LIMIT 25
     """
-    return fetch_all(query, (user_id,), db_path=db_path)
+    return fetch_all(query, db_path=db_path)
 
 
 def get_recent_iss_telemetry(limit: int = 15, db_path: Path | str = DB_PATH) -> list[dict[str, Any]]:
