@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import pickle
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,7 @@ class GeoDataMLService:
         self.model: HistGradientBoostingRegressor | None = None
         self.metrics: dict[str, Any] = {}
         self.revision: int = 0
+        self._lock = threading.Lock()
 
     def _load_dataframe(self, db_path: Path | str = DB_PATH) -> pd.DataFrame:
         rows = fetch_all(
@@ -131,40 +133,41 @@ class GeoDataMLService:
 
     def retrain_incremental(self, db_path: Path | str = DB_PATH, step_trees: int = 25) -> dict[str, Any]:
         """Инкрементальное дообучение (warm_start=True): добавляет новые деревья поверх существующих."""
-        if self.model is None:
-            return self.train(db_path=db_path)
+        with self._lock:
+            if self.model is None:
+                return self.train(db_path=db_path)
 
-        df = self._load_dataframe(db_path=db_path)
-        X = df[FEATURE_COLS]
-        y = df["mag"]
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=0.2, random_state=42
-        )
+            df = self._load_dataframe(db_path=db_path)
+            X = df[FEATURE_COLS]
+            y = df["mag"]
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, y, test_size=0.2, random_state=42
+            )
 
-        self.revision += 1
-        self.model.set_params(warm_start=True, max_iter=int(self.model.max_iter) + step_trees)
-        self.model.fit(X, y)
+            self.revision += 1
+            self.model.set_params(warm_start=True, max_iter=int(self.model.max_iter) + step_trees)
+            self.model.fit(X, y)
 
-        # Оцениваем на отложенной выборке
-        y_pred = np.clip(self.model.predict(X_test), -1.0, 9.5)
-        mae = float(mean_absolute_error(y_test, y_pred))
-        rmse = float(math.sqrt(mean_squared_error(y_test, y_pred)))
-        r2 = float(r2_score(y_test, y_pred))
+            # Оцениваем на отложенной выборке
+            y_pred = np.clip(self.model.predict(X_test), -1.0, 9.5)
+            mae = float(mean_absolute_error(y_test, y_pred))
+            rmse = float(math.sqrt(mean_squared_error(y_test, y_pred)))
+            r2 = float(r2_score(y_test, y_pred))
 
-        version = f"{BASE_VERSION}.{self.revision}-histgb-warm"
-        self.metrics = {
-            "sample_count": int(len(df)),
-            "train_count": int(len(X_train)),
-            "test_count": int(len(X_test)),
-            "max_iter": int(self.model.max_iter),
-            "r2_score": round(r2, 4),
-            "mae": round(mae, 4),
-            "rmse": round(rmse, 4),
-            "model_version": version,
-        }
-        self._save_checkpoint(db_path=db_path)
-        self.save()
-        return self.metrics
+            version = f"{BASE_VERSION}.{self.revision}-histgb-warm"
+            self.metrics = {
+                "sample_count": int(len(df)),
+                "train_count": int(len(X_train)),
+                "test_count": int(len(X_test)),
+                "max_iter": int(self.model.max_iter),
+                "r2_score": round(r2, 4),
+                "mae": round(mae, 4),
+                "rmse": round(rmse, 4),
+                "model_version": version,
+            }
+            self._save_checkpoint(db_path=db_path)
+            self.save()
+            return self.metrics
 
     def save(self) -> None:
         self.model_path.parent.mkdir(parents=True, exist_ok=True)

@@ -151,6 +151,15 @@ def process_iss_tick(
             """,
             (iss["latitude"], iss["longitude"], iss["altitude"], iss["velocity"], iss["visibility"], nearest_km),
         )
+        # Ограничиваем рост таблицы телеметрии последними 500 записями
+        conn.execute(
+            """
+            DELETE FROM iss_telemetry
+            WHERE telemetry_id NOT IN (
+                SELECT telemetry_id FROM iss_telemetry ORDER BY telemetry_id DESC LIMIT 500
+            )
+            """
+        )
         conn.commit()
     finally:
         conn.close()

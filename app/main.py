@@ -132,7 +132,7 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         }
 
     @app.get("/api/stream/events")
-    async def api_stream_sse():
+    async def api_stream_sse(request: Request):
         """Server-Sent Events (SSE) поток реального времени из брокера."""
         q = broker.subscribe()
 
@@ -141,7 +141,12 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
                 for recent in broker.consume_recent("iss_telemetry", limit=3)[::-1]:
                     yield f"data: {json.dumps(recent, ensure_ascii=False)}\n\n"
                 while True:
-                    msg = await q.get()
+                    if await request.is_disconnected():
+                        break
+                    try:
+                        msg = await asyncio.wait_for(q.get(), timeout=2.0)
+                    except asyncio.TimeoutError:
+                        continue
                     data = {
                         "topic": msg.topic,
                         "partition": msg.partition,

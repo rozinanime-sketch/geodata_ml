@@ -4,6 +4,8 @@ __pycache__/
 *.pyo
 .pytest_cache/
 *.db
+*.db-wal
+*.db-shm
 models/*.pkl
 build/
 app/*.c
