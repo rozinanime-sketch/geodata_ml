@@ -52,6 +52,12 @@ def test_global_ml_stream_and_api(tmp_path: Path) -> None:
         assert len(mp.json()["events"]) == 50
         assert mp.json()["iss"] is not None
 
+        retrain = client.post("/api/ml/retrain")
+        assert retrain.status_code == 200
+        assert retrain.json()["status"] == "retrained"
+        assert retrain.json()["metrics"]["max_iter"] == 275
+        assert retrain.json()["metrics"]["model_version"].startswith("v2.1")
+
 
 def test_spatial_sql_and_cython() -> None:
     lats = np.array([53.02, 35.68, 48.85, -33.86], dtype=np.float64)

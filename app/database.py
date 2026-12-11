@@ -98,6 +98,17 @@ CREATE TABLE IF NOT EXISTS prediction_logs (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
+CREATE TABLE IF NOT EXISTS model_checkpoints (
+    checkpoint_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    model_version TEXT NOT NULL,
+    sample_count INTEGER NOT NULL,
+    max_iter INTEGER NOT NULL,
+    r2_score REAL NOT NULL,
+    mae REAL NOT NULL,
+    rmse REAL NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
 CREATE INDEX IF NOT EXISTS idx_seismic_region ON seismic_events(region_id);
 CREATE INDEX IF NOT EXISTS idx_seismic_coords ON seismic_events(latitude, longitude);
 """

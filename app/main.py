@@ -72,7 +72,9 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
                 await asyncio.to_thread(process_iss_tick, broker, db_path, coords_cache)
                 tick_num += 1
                 if tick_num % 15 == 0:
-                    await asyncio.to_thread(process_usgs_live_tick, broker, db_path)
+                    usgs_res = await asyncio.to_thread(process_usgs_live_tick, broker, db_path)
+                    if usgs_res.get("inserted", 0) > 0:
+                        await asyncio.to_thread(ml_service.retrain_incremental, db_path)
 
         bg_task = asyncio.create_task(_producer_loop()) if enable_background_stream else None
         try:
@@ -218,6 +220,12 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             db_path=app.state.db_path,
         )
         return JSONResponse({"sql": sql, "count": len(rows), "items": rows})
+
+    @app.post("/api/ml/retrain")
+    def api_ml_retrain() -> dict[str, Any]:
+        """Инкрементальное дообучение ML-модели (warm_start=True) с сохранением чекпоинта."""
+        metrics = ml_service.retrain_incremental(db_path=app.state.db_path)
+        return {"status": "retrained", "metrics": metrics}
 
     @app.get("/api/analytics/summary")
     def api_analytics_summary() -> dict[str, Any]:
@@ -392,6 +400,10 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         user = get_current_user(request)
         if not user:
             return RedirectResponse(url="/login", status_code=303)
+        checkpoints = fetch_all(
+            "SELECT * FROM model_checkpoints ORDER BY checkpoint_id DESC LIMIT 15",
+            db_path=app.state.db_path,
+        )
         return templates.TemplateResponse(
             request,
             "analytics.html",
@@ -400,8 +412,17 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
                 "ml_metrics": ml_service.metrics,
                 "regions": get_region_summary(db_path=app.state.db_path),
                 "iss_rows": get_recent_iss_telemetry(limit=10, db_path=app.state.db_path),
+                "checkpoints": checkpoints,
             },
         )
+
+    @app.post("/analytics/retrain")
+    def analytics_retrain(request: Request):
+        user = get_current_user(request)
+        if not user:
+            return RedirectResponse(url="/login", status_code=303)
+        ml_service.retrain_incremental(db_path=app.state.db_path)
+        return RedirectResponse(url="/analytics", status_code=303)
 
     return app
 

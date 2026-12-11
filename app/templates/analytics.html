@@ -1,13 +1,44 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card">
-    <h2>Метрики ML-модели ({{ ml_metrics.model_version }})</h2>
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <h2 style="margin: 0;">Метрики ML-модели ({{ ml_metrics.model_version }})</h2>
+        <form method="post" action="/analytics/retrain" style="margin: 0;">
+            <button type="submit">Дообучить модель (warm_start +25 деревьев)</button>
+        </form>
+    </div>
     <ul>
         <li>Выборка: <b>{{ ml_metrics.sample_count }}</b> глобальных событий USGS (train: <b>{{ ml_metrics.train_count }}</b>, test: <b>{{ ml_metrics.test_count }}</b>)</li>
+        <li>Деревьев в ансамбле (<code>max_iter</code>): <b>{{ ml_metrics.max_iter }}</b>, L2-регуляризация: <b>1.0</b></li>
         <li>Коэффициент детерминации (<b>R²</b>): <b>{{ ml_metrics.r2_score }}</b></li>
         <li>Средняя абсолютная ошибка (<b>MAE</b>): <b>{{ ml_metrics.mae }}</b></li>
         <li>Корень из среднеквадратичной ошибки (<b>RMSE</b>): <b>{{ ml_metrics.rmse }}</b></li>
     </ul>
+</div>
+
+<div class="card">
+    <h2>История чекпоинтов обучения (model_checkpoints)</h2>
+    <table>
+        <thead>
+            <tr><th>ID</th><th>Версия</th><th>Выборка</th><th>Деревьев</th><th>R²</th><th>MAE</th><th>RMSE</th><th>Дата</th></tr>
+        </thead>
+        <tbody>
+            {% for cp in checkpoints %}
+            <tr>
+                <td>#{{ cp.checkpoint_id }}</td>
+                <td><code>{{ cp.model_version }}</code></td>
+                <td>{{ cp.sample_count }}</td>
+                <td>{{ cp.max_iter }}</td>
+                <td><b>{{ cp.r2_score }}</b></td>
+                <td>{{ cp.mae }}</td>
+                <td>{{ cp.rmse }}</td>
+                <td>{{ cp.created_at }}</td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8">Чекпоинты ещё не сохранены.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </div>
 
 <div class="card">
