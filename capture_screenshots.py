@@ -59,6 +59,7 @@ def capture_desktop_screenshots() -> None:
     qt_app = QApplication([])
     win = GeoStreamDesktopWindow(auto_login_admin=True)
     win._run_prediction()
+    win.tabs.setCurrentIndex(1)  # Вкладка "Карта мира (Клик = ML)"
     win.show()
     qt_app.processEvents()
 
@@ -66,7 +67,7 @@ def capture_desktop_screenshots() -> None:
     win.grab().save(str(out1))
     print("Saved desktop screenshot:", out1)
 
-    win.tabs.setCurrentIndex(2)
+    win.tabs.setCurrentIndex(3)  # Вкладка "Пространственный SQL"
     qt_app.processEvents()
     out2 = ASSETS_DIR / "desktop_sql.png"
     win.grab().save(str(out2))

@@ -2,10 +2,19 @@
 {% block content %}
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
 
 <div class="card">
-    <h2>Интерактивная карта мира: МКС (NASA ISS) + События USGS + ML-прогноз по клику</h2>
-    <p>Нажмите в любую точку карты, чтобы подставить координаты и сразу получить ML-прогноз магнитуды. Синий маркер — текущая орбита МКС, цветные точки — глобальные события USGS (кликните по точке для деталей).</p>
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <h2 style="margin: 0;">Интерактивная карта мира: МКС + Траектория + События USGS</h2>
+        <div style="display: flex; gap: 12px; align-items: center;">
+            <label style="margin: 0; font-size: 13px; cursor: pointer;">
+                <input type="checkbox" id="toggle-heat" style="width: auto; margin: 0 4px 0 0;"> Тепловая карта
+            </label>
+            <button type="button" onclick="refreshUsgsLive()" style="padding: 6px 12px; font-size: 13px;">Обновить фид USGS</button>
+        </div>
+    </div>
+    <p>Нажмите в любую точку карты для мгновенного ML-прогноза магнитуды. Синяя линия и маркер — орбита и позиция МКС, цветные точки — события USGS.</p>
     <div id="world-map" style="height: 430px; width: 100%; border-radius: 6px; border: 1px solid #cbd5e1;"></div>
     <div id="map-click-info" class="alert" style="margin-top: 12px; display: none;"></div>
 </div>
@@ -89,7 +98,10 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(map);
 
 let issMarker = null;
+let issPolyline = L.polyline([], { color: '#2563eb', weight: 2.5, dashArray: '5, 5' }).addTo(map);
 let clickMarker = null;
+let heatLayer = null;
+const pointsLayer = L.layerGroup().addTo(map);
 
 function updateIssMarker(iss) {
     if (!iss) return;
@@ -102,13 +114,22 @@ function updateIssMarker(iss) {
     } else {
         issMarker.setLatLng(pos).setPopupContent(html);
     }
+    const latlngs = issPolyline.getLatLngs();
+    if (latlngs.length === 0 || (latlngs[latlngs.length - 1].lat !== iss.latitude && Math.abs(latlngs[latlngs.length - 1].lng - iss.longitude) < 180)) {
+        issPolyline.addLatLng(pos);
+    }
 }
 
 fetch('/api/map/events?limit=350')
     .then(r => r.json())
     .then(data => {
+        if (data.iss_track && data.iss_track.length > 0) {
+            issPolyline.setLatLngs(data.iss_track);
+        }
         if (data.iss) updateIssMarker(data.iss);
+        const heatPts = [];
         for (const ev of data.events) {
+            heatPts.push([ev.latitude, ev.longitude, Math.min(1.0, ev.mag / 7.0)]);
             const color = ev.mag >= 5.0 ? '#dc2626' : (ev.mag >= 4.0 ? '#ea580c' : '#16a34a');
             L.circleMarker([ev.latitude, ev.longitude], {
                 radius: Math.max(4, ev.mag * 1.4),
@@ -116,11 +137,31 @@ fetch('/api/map/events?limit=350')
                 fillColor: color,
                 fillOpacity: 0.65,
                 weight: 1
-            }).addTo(map).bindPopup(
+            }).addTo(pointsLayer).bindPopup(
                 `<b>${ev.place}</b><br>Магнитуда: <b>${ev.mag}</b><br>Глубина: ${ev.depth} км<br>Координаты: ${ev.latitude}, ${ev.longitude}`
             );
         }
+        if (L.heatLayer) {
+            heatLayer = L.heatLayer(heatPts, { radius: 22, blur: 16, maxZoom: 6 });
+        }
     });
+
+document.getElementById('toggle-heat').addEventListener('change', (e) => {
+    if (!heatLayer) return;
+    if (e.target.checked) {
+        heatLayer.addTo(map);
+    } else {
+        map.removeLayer(heatLayer);
+    }
+});
+
+async function refreshUsgsLive() {
+    const resp = await fetch('/api/stream/usgs-tick', { method: 'POST' });
+    const d = await resp.json();
+    const box = document.getElementById('map-click-info');
+    box.innerHTML = `Живой опрос USGS завершён: новых событий добавлено <b>${d.inserted}</b> (offset топика <code>seismic_alerts</code>: ${d.offset}).`;
+    box.style.display = 'block';
+}
 
 map.on('click', async (e) => {
     const lat = Number(e.latlng.lat.toFixed(4));

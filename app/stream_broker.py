@@ -22,6 +22,7 @@ except ImportError:
     batch_haversine_km = None
 
 ISS_API_URL = "https://api.wheretheiss.at/v1/satellites/25544"
+USGS_HOUR_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.csv"
 
 
 @dataclass
@@ -156,3 +157,62 @@ def process_iss_tick(
 
     msg = broker.produce(topic="iss_telemetry", key="iss-25544", payload=iss, partition=0)
     return asdict(msg)
+
+
+def process_usgs_live_tick(broker: KafkaLikeBroker, db_path: Path | str = DB_PATH) -> dict[str, Any]:
+    """Producer для живого часового фида USGS: добавляет новые землетрясения в БД и топик seismic_alerts."""
+    import io
+    import pandas as pd
+    from app.database import classify_region_id
+
+    inserted = 0
+    latest_events: list[dict[str, Any]] = []
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            resp = client.get(USGS_HOUR_URL)
+            resp.raise_for_status()
+            df = pd.read_csv(io.StringIO(resp.text))
+            df = df.dropna(subset=["id", "latitude", "longitude", "depth", "mag"]).copy()
+            df["nst"] = df["nst"].fillna(20.0)
+            df["gap"] = df["gap"].fillna(110.0)
+            df["rms"] = df["rms"].fillna(0.5)
+            df["magType"] = df["magType"].fillna("ml")
+            df["place"] = df["place"].fillna("Unknown location")
+
+            conn = get_connection(db_path)
+            try:
+                cur = conn.cursor()
+                for r in df.itertuples(index=False):
+                    reg_id = classify_region_id(float(r.latitude), float(r.longitude))
+                    cur.execute(
+                        """
+                        INSERT OR IGNORE INTO seismic_events (
+                            usgs_id, region_id, event_time, latitude, longitude,
+                            depth, mag, mag_type, nst, gap, rms, place
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        (
+                            str(r.id), reg_id, str(r.time), float(r.latitude), float(r.longitude),
+                            float(r.depth), float(r.mag), str(r.magType), float(r.nst),
+                            float(r.gap), float(r.rms), str(r.place),
+                        ),
+                    )
+                    if cur.rowcount > 0:
+                        inserted += 1
+                        ev_payload = {
+                            "usgs_id": str(r.id),
+                            "latitude": float(r.latitude),
+                            "longitude": float(r.longitude),
+                            "depth": float(r.depth),
+                            "mag": float(r.mag),
+                            "place": str(r.place),
+                        }
+                        latest_events.append(ev_payload)
+                        broker.produce(topic="seismic_alerts", key=str(r.id), payload=ev_payload)
+                conn.commit()
+            finally:
+                conn.close()
+    except Exception:
+        pass
+
+    return {"inserted": inserted, "events": latest_events, "offset": broker.offsets.get("seismic_alerts", 0)}

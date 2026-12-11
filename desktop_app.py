@@ -7,6 +7,10 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont
+import matplotlib
+matplotlib.use("QtAgg")
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg
+from matplotlib.figure import Figure
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -101,12 +105,74 @@ class GeoStreamDesktopWindow(QMainWindow):
         root_layout.addWidget(self.tabs)
 
         self._build_login_tab()
+        self._build_map_tab()
         self._build_stream_tab()
         self._build_sql_tab()
         self._build_analytics_tab()
 
-        for idx in (1, 2, 3):
+        for idx in (1, 2, 3, 4):
             self.tabs.setTabEnabled(idx, False)
+
+    def _build_map_tab(self) -> None:
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+
+        self.map_info_lbl = QLabel("Нажмите в любую точку карты мира для мгновенного ML-прогноза магнитуды")
+        self.map_info_lbl.setStyleSheet("font-weight: bold; padding: 8px; background: #e0f2fe; color: #0f2942; border-radius: 4px;")
+        layout.addWidget(self.map_info_lbl)
+
+        self.map_fig = Figure(figsize=(9.5, 4.8), dpi=100)
+        self.map_ax = self.map_fig.add_subplot(111)
+        self.map_canvas = FigureCanvasQTAgg(self.map_fig)
+        self.map_canvas.mpl_connect("button_press_event", self._on_map_click)
+        layout.addWidget(self.map_canvas)
+
+        self._draw_desktop_map()
+        self.tabs.addTab(tab, "Карта мира (Клик = ML)")
+
+    def _draw_desktop_map(self, iss_lat: float | None = None, iss_lon: float | None = None, click_pt: tuple[float, float] | None = None) -> None:
+        self.map_ax.clear()
+        rows = fetch_all(
+            "SELECT latitude, longitude, mag FROM seismic_events WHERE mag >= 3.0 ORDER BY mag DESC LIMIT 500",
+            db_path=self.db_path,
+        )
+        if rows:
+            lats = [r["latitude"] for r in rows]
+            lons = [r["longitude"] for r in rows]
+            mags = [r["mag"] for r in rows]
+            self.map_ax.scatter(lons, lats, c=mags, cmap="plasma", s=14, alpha=0.65, label="USGS (mag >= 3.0)")
+
+        if iss_lat is not None and iss_lon is not None:
+            self.map_ax.scatter([iss_lon], [iss_lat], c="#2563eb", s=110, marker="^", edgecolors="white", zorder=5, label="МКС (NASA ISS)")
+
+        if click_pt is not None:
+            self.map_ax.scatter([click_pt[1]], [click_pt[0]], c="#dc2626", s=140, marker="*", zorder=6, label="Выбранная точка")
+
+        self.map_ax.set_xlim(-180, 180)
+        self.map_ax.set_ylim(-90, 90)
+        self.map_ax.set_xlabel("Долгота (-180..180)")
+        self.map_ax.set_ylabel("Широта (-90..90)")
+        self.map_ax.set_title("Глобальная карта: МКС + события USGS (кликните по карте)")
+        self.map_ax.grid(True, linestyle="--", alpha=0.35)
+        self.map_ax.legend(loc="lower left", fontsize=8)
+        self.map_fig.tight_layout()
+        self.map_canvas.draw_idle()
+
+    def _on_map_click(self, event) -> None:
+        if event.xdata is None or event.ydata is None or not self.current_user:
+            return
+        lon = round(float(event.xdata), 4)
+        lat = round(float(event.ydata), 4)
+        self.lat_in.setValue(lat)
+        self.lon_in.setValue(lon)
+        res = self.ml_service.predict(latitude=lat, longitude=lon, depth=self.depth_in.value())
+        self.map_info_lbl.setText(
+            f"Точка ({lat}, {lon}), глубина {self.depth_in.value()} км → ML-прогноз магнитуды: {res.predicted_mag} ({res.risk_level})"
+        )
+        iss_rows = fetch_all("SELECT latitude, longitude FROM iss_telemetry ORDER BY telemetry_id DESC LIMIT 1", db_path=self.db_path)
+        iss_lat = iss_rows[0]["latitude"] if iss_rows else None
+        iss_lon = iss_rows[0]["longitude"] if iss_rows else None
+        self._draw_desktop_map(iss_lat=iss_lat, iss_lon=iss_lon, click_pt=(lat, lon))
 
     def _build_login_tab(self) -> None:
         tab = QWidget()
@@ -269,8 +335,9 @@ class GeoStreamDesktopWindow(QMainWindow):
         self.current_user = user
         self.user_lbl.setText(f"{user['full_name']} ({user['role_name']})")
         self.tabs.setTabEnabled(1, True)
-        self.tabs.setTabEnabled(2, user["role_name"] in ("admin", "analyst"))
-        self.tabs.setTabEnabled(3, True)
+        self.tabs.setTabEnabled(2, True)
+        self.tabs.setTabEnabled(3, user["role_name"] in ("admin", "analyst"))
+        self.tabs.setTabEnabled(4, True)
         self.tabs.setCurrentIndex(1)
         self._tick_stream()
         self._refresh_all()
@@ -279,6 +346,7 @@ class GeoStreamDesktopWindow(QMainWindow):
     def _tick_stream(self) -> None:
         msg = process_iss_tick(self.broker, db_path=self.db_path)
         p = msg["payload"]
+        self._draw_desktop_map(iss_lat=p["latitude"], iss_lon=p["longitude"])
         self.stream_lbl.setText(
             f"NASA ISS [offset #{msg['offset']}]: Lat={p['latitude']}, Lon={p['longitude']}, "
             f"Alt={p['altitude']} км, до ближайшего события ({p['nearest_place']}): {p['nearest_event_km']} км"

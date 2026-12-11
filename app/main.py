@@ -22,7 +22,7 @@ from app.queries import (
     get_region_summary,
     get_user_prediction_history,
 )
-from app.stream_broker import KafkaLikeBroker, process_iss_tick
+from app.stream_broker import KafkaLikeBroker, process_iss_tick, process_usgs_live_tick
 
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -64,11 +64,15 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         stop_event = asyncio.Event()
 
         async def _producer_loop() -> None:
+            tick_num = 0
             while not stop_event.is_set():
                 await asyncio.sleep(4.0)
                 if stop_event.is_set():
                     break
                 await asyncio.to_thread(process_iss_tick, broker, db_path, coords_cache)
+                tick_num += 1
+                if tick_num % 15 == 0:
+                    await asyncio.to_thread(process_usgs_live_tick, broker, db_path)
 
         bg_task = asyncio.create_task(_producer_loop()) if enable_background_stream else None
         try:
@@ -113,6 +117,11 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
     def api_stream_tick() -> dict[str, Any]:
         """Принудительно публикует событие телеметрии МКС в топик брокера."""
         return process_iss_tick(broker, db_path=app.state.db_path)
+
+    @app.post("/api/stream/usgs-tick")
+    def api_stream_usgs_tick() -> dict[str, Any]:
+        """Опрашивает живой часовой фид USGS и публикует новые события в топик seismic_alerts."""
+        return process_usgs_live_tick(broker, db_path=app.state.db_path)
 
     @app.get("/api/stream/recent")
     def api_stream_recent(topic: str = "iss_telemetry", limit: int = 15) -> dict[str, Any]:
@@ -233,9 +242,14 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             db_path=app.state.db_path,
         )
         iss = broker.consume_recent("iss_telemetry", limit=1)
+        iss_track = fetch_all(
+            "SELECT latitude, longitude FROM iss_telemetry ORDER BY telemetry_id DESC LIMIT 40",
+            db_path=app.state.db_path,
+        )
         return {
             "events": events,
             "iss": iss[0]["payload"] if iss else None,
+            "iss_track": [[r["latitude"], r["longitude"]] for r in reversed(iss_track)],
         }
 
     @app.get("/login", response_class=HTMLResponse)
