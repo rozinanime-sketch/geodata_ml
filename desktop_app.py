@@ -40,7 +40,7 @@ from app.stream_broker import KafkaLikeBroker, process_iss_tick
 class GeoStreamDesktopWindow(QMainWindow):
     """Главное окно десктопного клиента GeoStream ML с живым потоком МКС."""
 
-    def __init__(self, db_path: Path | str = DB_PATH, auto_login_admin: bool = False) -> None:
+    def __init__(self, db_path: Path | str = DB_PATH, auto_login_admin: bool = True) -> None:
         super().__init__()
         self.db_path = db_path
         init_db(self.db_path)

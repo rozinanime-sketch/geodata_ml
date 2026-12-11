@@ -91,20 +91,18 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
     )
     app.state.db_path = db_path
 
-    def get_current_user(request: Request) -> dict[str, Any] | None:
-        user_id = request.cookies.get("session_user_id")
-        if not user_id or not user_id.isdigit():
-            return None
-        return fetch_one(
+    def get_current_user(request: Request) -> dict[str, Any]:
+        """Возвращает профиль по умолчанию без обязательной авторизации."""
+        user = fetch_one(
             """
             SELECT u.user_id, u.username, u.full_name, u.email, r.role_name
             FROM users u
             JOIN roles r ON r.role_id = u.role_id
-            WHERE u.user_id = ?
+            WHERE u.user_id = 1
             """,
-            (int(user_id),),
             db_path=app.state.db_path,
         )
+        return user or {"user_id": 1, "username": "admin", "full_name": "Рожин И. О.", "role_name": "admin"}
 
     @app.get("/api/health")
     def api_health() -> dict[str, Any]:
@@ -260,39 +258,17 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
             "iss_track": [[r["latitude"], r["longitude"]] for r in reversed(iss_track)],
         }
 
-    @app.get("/login", response_class=HTMLResponse)
-    def login_page(request: Request):
-        return templates.TemplateResponse(request, "login.html", {"error": None, "user": None})
-
-    @app.post("/login")
-    def login_submit(request: Request, username: str = Form(...), password: str = Form(...)):
-        user = fetch_one(
-            "SELECT user_id, password_hash FROM users WHERE username = ?",
-            (username.strip(),),
-            db_path=app.state.db_path,
-        )
-        if not user or user["password_hash"] != hash_password(password):
-            return templates.TemplateResponse(
-                request,
-                "login.html",
-                {"error": "Неверный логин или пароль", "user": None},
-                status_code=401,
-            )
-        response = RedirectResponse(url="/", status_code=303)
-        response.set_cookie(key="session_user_id", value=str(user["user_id"]), httponly=True)
-        return response
+    @app.get("/login")
+    def login_page():
+        return RedirectResponse(url="/", status_code=303)
 
     @app.get("/logout")
     def logout():
-        response = RedirectResponse(url="/login", status_code=303)
-        response.delete_cookie("session_user_id")
-        return response
+        return RedirectResponse(url="/", status_code=303)
 
     @app.get("/", response_class=HTMLResponse)
     def home_page(request: Request):
         user = get_current_user(request)
-        if not user:
-            return RedirectResponse(url="/login", status_code=303)
         history = get_user_prediction_history(user["user_id"], db_path=app.state.db_path)
         stream_msgs = broker.consume_recent("iss_telemetry", limit=8)
         return templates.TemplateResponse(
@@ -318,8 +294,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         rms: float = Form(0.55),
     ):
         user = get_current_user(request)
-        if not user:
-            return RedirectResponse(url="/login", status_code=303)
 
         res = ml_service.predict(latitude=latitude, longitude=longitude, depth=depth, nst=nst, gap=gap, rms=rms)
         conn = get_connection(app.state.db_path)
@@ -365,10 +339,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         search_place: str = "",
     ):
         user = get_current_user(request)
-        if not user:
-            return RedirectResponse(url="/login", status_code=303)
-        if user["role_name"] not in ("admin", "analyst"):
-            raise HTTPException(status_code=403, detail="Доступ только для аналитиков и администраторов")
 
         sql_text, rows = build_and_execute_geo_query(
             region_name=region_name or None,
@@ -398,8 +368,6 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
     @app.get("/analytics", response_class=HTMLResponse)
     def analytics_page(request: Request):
         user = get_current_user(request)
-        if not user:
-            return RedirectResponse(url="/login", status_code=303)
         checkpoints = fetch_all(
             "SELECT * FROM model_checkpoints ORDER BY checkpoint_id DESC LIMIT 15",
             db_path=app.state.db_path,
@@ -417,10 +385,7 @@ def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = T
         )
 
     @app.post("/analytics/retrain")
-    def analytics_retrain(request: Request):
-        user = get_current_user(request)
-        if not user:
-            return RedirectResponse(url="/login", status_code=303)
+    def analytics_retrain():
         ml_service.retrain_incremental(db_path=app.state.db_path)
         return RedirectResponse(url="/analytics", status_code=303)
 

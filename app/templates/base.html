@@ -25,17 +25,11 @@
 <body>
 <header>
     <div><strong>GeoStream ML</strong> | Поток NASA ISS &amp; USGS (Kafka-брокер + ML)</div>
-    {% if user %}
     <nav>
-        <span>{{ user.full_name }} ({{ user.role_name }})</span>
-        <a href="/">Поток &amp; ML-прогноз</a>
-        {% if user.role_name in ('admin', 'analyst') %}
+        <a href="/">Карта &amp; Поток МКС</a>
         <a href="/admin">Пространственный SQL</a>
-        {% endif %}
-        <a href="/analytics">Аналитика &amp; МКС</a>
-        <a href="/logout">Выход</a>
+        <a href="/analytics">Аналитика &amp; ML</a>
     </nav>
-    {% endif %}
 </header>
 <div class="container">
     {% block content %}{% endblock %}
