@@ -62,3 +62,20 @@ def test_spatial_sql_queries(tmp_path: Path) -> None:
     assert "g.latitude >= ?" in sql_text
     assert len(rows) <= 15
     assert all(37.5 <= r["latitude"] <= 38.0 for r in rows)
+
+
+def test_cython_geo_fast() -> None:
+    import numpy as np
+    from app.database import classify_region_id
+    from app.geo_fast import batch_haversine_km, classify_batch_fast
+
+    lats = np.array([37.7749, 35.5, 34.05, 32.7157], dtype=np.float64)
+    lons = np.array([-122.4194, -120.5, -118.24, -117.16], dtype=np.float64)
+    cy_regs = classify_batch_fast(lats, lons).tolist()
+    py_regs = [classify_region_id(la, lo) for la, lo in zip(lats, lons)]
+    assert cy_regs == py_regs
+
+    dists = batch_haversine_km(lats, lons, 37.7749, -122.4194)
+    assert dists[0] < 1e-6
+    assert dists[3] > 700.0
+

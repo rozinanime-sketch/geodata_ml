@@ -8,6 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from sklearn.datasets import fetch_california_housing
+import numpy as np
+
+try:
+    from app.geo_fast import classify_batch_fast as _cy_classify_batch
+except ImportError:  # fallback на чистый Python, если Cython-расширение не собрано
+    _cy_classify_batch = None
 
 DB_PATH = Path(__file__).resolve().parent.parent / "geodata.db"
 
@@ -145,9 +151,19 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
             )
 
             dataset = fetch_california_housing(as_frame=True).frame
+            if _cy_classify_batch is not None:
+                lats = np.ascontiguousarray(dataset["Latitude"].to_numpy(dtype=np.float64))
+                lons = np.ascontiguousarray(dataset["Longitude"].to_numpy(dtype=np.float64))
+                region_ids = _cy_classify_batch(lats, lons).tolist()
+            else:
+                region_ids = [
+                    classify_region_id(float(lat), float(lon))
+                    for lat, lon in zip(dataset["Latitude"], dataset["Longitude"])
+                ]
+
             rows_to_insert = [
                 (
-                    classify_region_id(float(r.Latitude), float(r.Longitude)),
+                    int(reg_id),
                     float(r.Latitude),
                     float(r.Longitude),
                     float(r.MedInc),
@@ -158,7 +174,7 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
                     float(r.AveOccup),
                     float(r.MedHouseVal),
                 )
-                for r in dataset.itertuples(index=False)
+                for reg_id, r in zip(region_ids, dataset.itertuples(index=False))
             ]
             cur.executemany(
                 """
