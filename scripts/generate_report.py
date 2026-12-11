@@ -476,7 +476,7 @@ def build_report() -> None:
     add_code_block(
         doc,
         "Листинг А.4 — Фрагмент схемы БД SQLite в режиме WAL (app/database.py)",
-        (BASE_DIR / "app" / "database.py").read_text(encoding="utf-8")[:1300],
+        (BASE_DIR / "app" / "database.py").read_text(encoding="utf-8")[:2300],
     )
 
     doc.save(OUTPUT_DOCX)
