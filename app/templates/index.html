@@ -1,57 +1,89 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card">
-    <h2>Прогноз стоимости объекта по географическим координатам</h2>
-    <p>Модель машинного обучения (HistGradientBoostingRegressor) обучена на <b>20 640</b> реальных геопривязанных объектах.</p>
+    <h2>Поток реального времени: топик <code>iss_telemetry</code> <span class="live-badge">LIVE SSE</span></h2>
+    <p>Брокер событий (offset: <b id="broker-offset">{{ broker_offsets.iss_telemetry }}</b>) в реальном времени получает координаты МКС (NASA ISS) и через Cython вычисляет расстояние до ближайшего глобального события USGS.</p>
+    <table>
+        <thead>
+            <tr>
+                <th>Offset</th>
+                <th>Время (UTC)</th>
+                <th>Координаты МКС</th>
+                <th>Высота / Скорость</th>
+                <th>Ближайшее событие USGS</th>
+                <th>Дистанция (Cython)</th>
+            </tr>
+        </thead>
+        <tbody id="stream-tbody">
+            {% for m in stream_msgs %}
+            <tr>
+                <td>#{{ m.offset }}</td>
+                <td>{{ m.timestamp }}</td>
+                <td>{{ m.payload.latitude }}, {{ m.payload.longitude }}</td>
+                <td>{{ m.payload.altitude }} км / {{ m.payload.velocity }} км/ч</td>
+                <td>{{ m.payload.nearest_place }}</td>
+                <td><b>{{ m.payload.nearest_event_km }} км</b></td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+
+<div class="card">
+    <h2>ML-прогноз магнитуды по глобальным координатам (HistGradientBoosting, R² = 0.9227)</h2>
     {% if last_prediction %}
     <div class="alert">
-        <strong>Результат ML-прогноза:</strong>
-        оценочная стоимость составляет <b>${{ "{:,}".format(last_prediction.predicted_usd).replace(",", " ") }}</b>
-        (индекс {{ last_prediction.predicted_val }}, модель <code>{{ last_prediction.model_version }}</code>).
+        <strong>Результат ML-прогноза:</strong> магнитуда <b>{{ last_prediction.predicted_mag }}</b>,
+        уровень риска: <b>{{ last_prediction.risk_level }}</b> (<code>{{ last_prediction.model_version }}</code>).
     </div>
     {% endif %}
-    <form method="post" action="/predict-web" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;">
-        <div><label>Широта (Latitude)</label><input type="number" step="0.0001" name="latitude" value="37.7749" required></div>
-        <div><label>Долгота (Longitude)</label><input type="number" step="0.0001" name="longitude" value="-122.4194" required></div>
-        <div><label>Медианный доход (MedInc, $10k)</label><input type="number" step="0.01" name="med_inc" value="6.5" required></div>
-        <div><label>Возраст застройки (лет)</label><input type="number" step="1" name="house_age" value="25" required></div>
-        <div><label>Среднее число комнат</label><input type="number" step="0.1" name="ave_rooms" value="5.8" required></div>
-        <div><label>Среднее число спален</label><input type="number" step="0.1" name="ave_bedrms" value="1.1" required></div>
-        <div><label>Население квартала</label><input type="number" step="10" name="population" value="1200" required></div>
-        <div><label>Средняя населённость</label><input type="number" step="0.1" name="ave_occup" value="2.7" required></div>
+    <form method="post" action="/predict-web" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
+        <div><label>Широта (Latitude, -90..90)</label><input type="number" step="0.001" name="latitude" value="53.0195" required></div>
+        <div><label>Долгота (Longitude, -180..180)</label><input type="number" step="0.001" name="longitude" value="158.6503" required></div>
+        <div><label>Глубина очага (Depth, км)</label><input type="number" step="0.1" name="depth" value="45.0" required></div>
+        <div><label>Число станций (NST)</label><input type="number" step="1" name="nst" value="35" required></div>
+        <div><label>Азимутальный разрыв (Gap)</label><input type="number" step="1" name="gap" value="85" required></div>
+        <div><label>Среднеквадр. невязка (RMS)</label><input type="number" step="0.01" name="rms" value="0.65" required></div>
         <div><button type="submit">Рассчитать прогноз</button></div>
     </form>
 </div>
 
 <div class="card">
-    <h2>История моих ML-прогнозов</h2>
+    <h2>История ML-прогнозов</h2>
     <table>
         <thead>
-            <tr>
-                <th>ID</th>
-                <th>Координаты (Lat, Lon)</th>
-                <th>Доход (MedInc)</th>
-                <th>Возраст</th>
-                <th>Комнат</th>
-                <th>Прогноз (USD)</th>
-                <th>Дата</th>
-            </tr>
+            <tr><th>ID</th><th>Координаты</th><th>Глубина (км)</th><th>Прогноз магнитуды</th><th>Уровень риска</th><th>Дата</th></tr>
         </thead>
         <tbody>
             {% for h in history %}
             <tr>
                 <td>#{{ h.log_id }}</td>
                 <td>{{ h.latitude }}, {{ h.longitude }}</td>
-                <td>{{ h.med_inc }}</td>
-                <td>{{ h.house_age }}</td>
-                <td>{{ h.ave_rooms }}</td>
-                <td><b>${{ "{:,}".format(h.predicted_usd|int).replace(",", " ") }}</b></td>
+                <td>{{ h.depth }}</td>
+                <td><b>{{ h.predicted_mag }}</b></td>
+                <td>{{ h.risk_level }}</td>
                 <td>{{ h.created_at }}</td>
             </tr>
             {% else %}
-            <tr><td colspan="7">Прогнозов пока нет.</td></tr>
+            <tr><td colspan="6">Прогнозов пока нет.</td></tr>
             {% endfor %}
         </tbody>
     </table>
 </div>
+
+<script>
+if (window.EventSource) {
+    const es = new EventSource('/api/stream/events');
+    es.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.topic !== 'iss_telemetry') return;
+        document.getElementById('broker-offset').textContent = msg.offset + 1;
+        const tbody = document.getElementById('stream-tbody');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>#${msg.offset}</td><td>${msg.timestamp}</td><td>${msg.payload.latitude}, ${msg.payload.longitude}</td><td>${msg.payload.altitude} км / ${msg.payload.velocity} км/ч</td><td>${msg.payload.nearest_place}</td><td><b>${msg.payload.nearest_event_km} км</b></td>`;
+        tbody.prepend(tr);
+        while (tbody.children.length > 8) tbody.removeChild(tbody.lastChild);
+    };
+}
+</script>
 {% endblock %}

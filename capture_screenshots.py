@@ -1,4 +1,4 @@
-"""Снятие реальных скриншотов веб-сайта и десктопного приложения GeoData ML."""
+"""Снятие реальных скриншотов веб-сайта и десктопного клиента GeoStream ML."""
 
 from __future__ import annotations
 
@@ -8,36 +8,28 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from app.main import app
+from app.main import create_app
 
 ASSETS_DIR = Path(__file__).resolve().parent / "report_assets"
 ASSETS_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def capture_web_screenshots() -> None:
-    tmp_dir = Path("/tmp/geodata_web_shots")
+    tmp_dir = Path("/tmp/geostream_web_shots")
     tmp_dir.mkdir(parents=True, exist_ok=True)
 
+    app = create_app(enable_background_stream=False)
     with TestClient(app) as client:
         client.post("/login", data={"username": "admin", "password": "admin123"}, follow_redirects=False)
-        # Сделаем один прогноз для красивой таблицы истории
+        client.post("/api/stream/tick")
         client.post(
             "/predict-web",
-            data={
-                "latitude": "37.7749",
-                "longitude": "-122.4194",
-                "med_inc": "7.2",
-                "house_age": "28",
-                "ave_rooms": "6.1",
-                "ave_bedrms": "1.1",
-                "population": "1150",
-                "ave_occup": "2.6",
-            },
+            data={"latitude": "53.0195", "longitude": "158.6503", "depth": "45.0", "nst": "35", "gap": "85", "rms": "0.65"},
         )
 
         pages = {
             "web_index.png": client.get("/").text,
-            "web_admin.png": client.get("/admin?min_lat=37.0&min_income=6.0").text,
+            "web_admin.png": client.get("/admin?min_mag=4.5").text,
         }
 
         for png_name, html_text in pages.items():
@@ -49,7 +41,7 @@ def capture_web_screenshots() -> None:
                     "firefox",
                     "--headless",
                     f"--screenshot={out_png}",
-                    "--window-size=1280,820",
+                    "--window-size=1280,840",
                     f"file://{html_file}",
                 ],
                 check=True,
@@ -62,10 +54,10 @@ def capture_web_screenshots() -> None:
 def capture_desktop_screenshots() -> None:
     os.environ["QT_QPA_PLATFORM"] = "offscreen"
     from PyQt6.QtWidgets import QApplication
-    from desktop_app import GeoDataDesktopWindow
+    from desktop_app import GeoStreamDesktopWindow
 
     qt_app = QApplication([])
-    win = GeoDataDesktopWindow(auto_login_admin=True)
+    win = GeoStreamDesktopWindow(auto_login_admin=True)
     win._run_prediction()
     win.show()
     qt_app.processEvents()

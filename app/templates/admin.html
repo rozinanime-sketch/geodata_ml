@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block content %}
 <div class="card">
-    <h2>Конструктор пространственных SQL-запросов</h2>
+    <h2>Конструктор пространственных SQL-запросов (USGS Global)</h2>
     <form method="get" action="/admin" style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;">
         <div>
-            <label>Географический кластер</label>
+            <label>Макрорегион Земли</label>
             <select name="region_name">
                 <option value="">Все регионы</option>
                 {% for r in regions %}
@@ -12,9 +12,9 @@
                 {% endfor %}
             </select>
         </div>
-        <div><label>Мин. широта (Lat &ge;)</label><input type="text" name="min_lat" value="{{ filters.min_lat }}" placeholder="например, 34.0"></div>
-        <div><label>Макс. широта (Lat &le;)</label><input type="text" name="max_lat" value="{{ filters.max_lat }}" placeholder="например, 38.5"></div>
-        <div><label>Мин. доход (MedInc &ge;)</label><input type="text" name="min_income" value="{{ filters.min_income }}" placeholder="например, 5.0"></div>
+        <div><label>Мин. магнитуда (Mag &ge;)</label><input type="text" name="min_mag" value="{{ filters.min_mag }}" placeholder="например, 4.5"></div>
+        <div><label>Макс. глубина (Depth &le; км)</label><input type="text" name="max_depth" value="{{ filters.max_depth }}" placeholder="например, 100"></div>
+        <div><label>Поиск по месту</label><input type="text" name="search_place" value="{{ filters.search_place }}" placeholder="Kamchatka, Japan, Alaska..."></div>
         <div><button type="submit">Выполнить SQL-запрос</button></div>
     </form>
     <p style="margin-top: 10px; font-weight: bold;">Сформированный SQL-запрос:</p>
@@ -22,31 +22,29 @@
 </div>
 
 <div class="card">
-    <h2>Найденные геообъекты (показано: {{ rows|length }})</h2>
+    <h2>Глобальные события (показано: {{ rows|length }})</h2>
     <table>
         <thead>
             <tr>
                 <th>ID</th>
-                <th>Кластер</th>
-                <th>Широта</th>
-                <th>Долгота</th>
-                <th>Доход</th>
-                <th>Возраст</th>
-                <th>Комнат</th>
-                <th>Стоимость (USD)</th>
+                <th>Макрорегион</th>
+                <th>Координаты</th>
+                <th>Глубина (км)</th>
+                <th>Магнитуда</th>
+                <th>Местоположение</th>
+                <th>Время (UTC)</th>
             </tr>
         </thead>
         <tbody>
             {% for r in rows %}
             <tr>
-                <td>#{{ r.object_id }}</td>
+                <td>#{{ r.event_id }}</td>
                 <td>{{ r.region_name }}</td>
-                <td>{{ r.latitude }}</td>
-                <td>{{ r.longitude }}</td>
-                <td>{{ r.med_inc }}</td>
-                <td>{{ r.house_age }}</td>
-                <td>{{ r.ave_rooms }}</td>
-                <td><b>${{ "{:,}".format(r.price_usd|int).replace(",", " ") }}</b></td>
+                <td>{{ r.latitude }}, {{ r.longitude }}</td>
+                <td>{{ r.depth_km }}</td>
+                <td><b>{{ r.mag }}</b></td>
+                <td>{{ r.place }}</td>
+                <td>{{ r.event_time }}</td>
             </tr>
             {% endfor %}
         </tbody>

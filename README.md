@@ -1,8 +1,14 @@
-# GeoData ML — Пространственный анализ и ML-прогнозирование на реальных геоданных
+# GeoStream ML — Потоковая геоинформационная система (NASA ISS + USGS + Kafka-поток + Cython)
 
-Информационная система на базе **FastAPI**, **PyQt6**, **SQLite** и **scikit-learn** (`HistGradientBoostingRegressor`), обученная на **20 640** реальных геопривязанных объектах (California Housing).
+Потоковая система реального времени на базе **FastAPI (SSE)**, **PyQt6**, **SQLite**, **Cython** (`nogil`, ускорение 5.4x) и **scikit-learn** (`HistGradientBoostingRegressor`, `R² = 0.9227`), работающая на глобальных данных **NASA ISS** и **10 738** реальных сейсмических событиях **USGS** по всему миру.
 
-## Запуск веб-приложения
+## Сборка Cython-расширения
+```bash
+cd /home/alex/Проекты/geodata_ml
+.venv/bin/python3 setup.py build_ext --inplace
+```
+
+## Запуск веб-приложения (с живым SSE-потоком)
 ```bash
 cd /home/alex/Проекты/geodata_ml
 .venv/bin/python3 -m uvicorn app.main:app --reload --port 8000

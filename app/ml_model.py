@@ -1,4 +1,4 @@
-"""Модуль машинного обучения для пространственного прогнозирования стоимости объектов по геоданным."""
+"""Модуль машинного обучения для прогнозирования магнитуды сейсмических событий по глобальным геоданным."""
 
 from __future__ import annotations
 
@@ -17,31 +17,30 @@ from sklearn.model_selection import train_test_split
 from app.database import DB_PATH, fetch_all
 
 MODEL_PATH = Path(__file__).resolve().parent.parent / "models" / "geodata_ml.pkl"
-MODEL_VERSION = "v1.0-histgb-geodata"
+MODEL_VERSION = "v2.0-histgb-nasa-usgs"
 
-FEATURE_COLS = [
-    "med_inc",
-    "house_age",
-    "ave_rooms",
-    "ave_bedrms",
-    "population",
-    "ave_occup",
-    "latitude",
-    "longitude",
-]
+FEATURE_COLS = ["latitude", "longitude", "depth", "nst", "gap", "rms"]
 
 
 @dataclass
-class GeoPredictionResult:
-    """Результат ML-прогноза по координатам и параметрам объекта."""
+class SeismicPredictionResult:
+    """Результат ML-прогноза магнитуды и уровня риска."""
 
-    predicted_val: float
-    predicted_usd: int
+    predicted_mag: float
+    risk_level: str
     model_version: str = MODEL_VERSION
 
 
+def classify_risk(mag: float) -> str:
+    if mag >= 5.0:
+        return "Критический (>= 5.0)"
+    if mag >= 3.5:
+        return "Повышенный (>= 3.5)"
+    return "Умеренный (< 3.5)"
+
+
 class GeoDataMLService:
-    """Сервис обучения и инференса модели HistGradientBoostingRegressor по геоданным."""
+    """Сервис обучения и инференса модели HistGradientBoostingRegressor на глобальных данных USGS."""
 
     def __init__(self, model_path: Path | str = MODEL_PATH) -> None:
         self.model_path = Path(model_path)
@@ -50,20 +49,16 @@ class GeoDataMLService:
 
     def _load_dataframe(self, db_path: Path | str = DB_PATH) -> pd.DataFrame:
         rows = fetch_all(
-            """
-            SELECT med_inc, house_age, ave_rooms, ave_bedrms,
-                   population, ave_occup, latitude, longitude, med_house_val
-            FROM geo_objects
-            """,
+            "SELECT latitude, longitude, depth, nst, gap, rms, mag FROM seismic_events",
             db_path=db_path,
         )
         return pd.DataFrame(rows)
 
     def train(self, db_path: Path | str = DB_PATH) -> dict[str, Any]:
-        """Обучает модель градиентного бустинга на 20 640 геообъектах и сохраняет её."""
+        """Обучает модель градиентного бустинга на глобальных сейсмоданных и сохраняет её."""
         df = self._load_dataframe(db_path=db_path)
         X = df[FEATURE_COLS]
-        y = df["med_house_val"]
+        y = df["mag"]
 
         X_train, X_test, y_train, y_test = train_test_split(
             X, y, test_size=0.2, random_state=42
@@ -76,13 +71,12 @@ class GeoDataMLService:
             random_state=42,
         )
         self.model.fit(X_train, y_train)
-        y_pred = np.clip(self.model.predict(X_test), 0.15, 5.5)
+        y_pred = np.clip(self.model.predict(X_test), -1.0, 9.5)
 
         mae = float(mean_absolute_error(y_test, y_pred))
         rmse = float(math.sqrt(mean_squared_error(y_test, y_pred)))
         r2 = float(r2_score(y_test, y_pred))
 
-        # Дообучаем на полной выборке для продакшн-инференса
         self.model.fit(X, y)
 
         self.metrics = {
@@ -92,7 +86,6 @@ class GeoDataMLService:
             "r2_score": round(r2, 4),
             "mae": round(mae, 4),
             "rmse": round(rmse, 4),
-            "mae_usd": int(round(mae * 100_000)),
             "model_version": MODEL_VERSION,
         }
         self.save()
@@ -116,32 +109,25 @@ class GeoDataMLService:
         self,
         latitude: float,
         longitude: float,
-        med_inc: float,
-        house_age: float,
-        ave_rooms: float,
-        ave_bedrms: float,
-        population: float,
-        ave_occup: float,
-    ) -> GeoPredictionResult:
+        depth: float,
+        nst: float = 20.0,
+        gap: float = 110.0,
+        rms: float = 0.5,
+    ) -> SeismicPredictionResult:
         if self.model is None:
             self.load_or_train()
 
         X_row = pd.DataFrame(
             [
                 {
-                    "med_inc": med_inc,
-                    "house_age": house_age,
-                    "ave_rooms": ave_rooms,
-                    "ave_bedrms": ave_bedrms,
-                    "population": population,
-                    "ave_occup": ave_occup,
                     "latitude": latitude,
                     "longitude": longitude,
+                    "depth": depth,
+                    "nst": nst,
+                    "gap": gap,
+                    "rms": rms,
                 }
             ]
         )
-        val = float(np.clip(self.model.predict(X_row)[0], 0.15, 5.5))
-        return GeoPredictionResult(
-            predicted_val=round(val, 4),
-            predicted_usd=int(round(val * 100_000)),
-        )
+        mag = round(float(np.clip(self.model.predict(X_row)[0], -1.0, 9.5)), 2)
+        return SeismicPredictionResult(predicted_mag=mag, risk_level=classify_risk(mag))

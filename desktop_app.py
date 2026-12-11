@@ -1,11 +1,11 @@
-"""Десктопное приложение GeoData ML на PyQt6."""
+"""Десктопное приложение реального времени GeoStream ML на PyQt6 (NASA ISS + USGS + Kafka-поток)."""
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtGui import QFont
 from PyQt6.QtWidgets import (
     QApplication,
@@ -30,10 +30,11 @@ from PyQt6.QtWidgets import (
 from app.database import DB_PATH, fetch_all, fetch_one, get_connection, hash_password, init_db
 from app.ml_model import GeoDataMLService, MODEL_PATH
 from app.queries import build_and_execute_geo_query, get_region_summary, get_user_prediction_history
+from app.stream_broker import KafkaLikeBroker, process_iss_tick
 
 
-class GeoDataDesktopWindow(QMainWindow):
-    """Главное окно десктопного клиента GeoData ML."""
+class GeoStreamDesktopWindow(QMainWindow):
+    """Главное окно десктопного клиента GeoStream ML с живым потоком МКС."""
 
     def __init__(self, db_path: Path | str = DB_PATH, auto_login_admin: bool = False) -> None:
         super().__init__()
@@ -41,12 +42,16 @@ class GeoDataDesktopWindow(QMainWindow):
         init_db(self.db_path)
         self.ml_service = GeoDataMLService(MODEL_PATH)
         self.ml_service.load_or_train(db_path=self.db_path)
+        self.broker = KafkaLikeBroker()
         self.current_user: dict | None = None
 
-        self.setWindowTitle("GeoData ML — Десктопный клиент (PyQt6)")
-        self.resize(1140, 740)
+        self.setWindowTitle("GeoStream ML — Потоковый клиент (NASA ISS + USGS + PyQt6)")
+        self.resize(1160, 740)
         self._apply_styles()
         self._init_ui()
+
+        self.stream_timer = QTimer(self)
+        self.stream_timer.timeout.connect(self._tick_stream)
 
         if auto_login_admin:
             self.login_input.setText("admin")
@@ -57,12 +62,12 @@ class GeoDataDesktopWindow(QMainWindow):
         self.setStyleSheet(
             """
             QMainWindow { background-color: #f4f6f9; }
-            QLabel#HeaderTitle { font-size: 18px; font-weight: bold; color: #14452f; }
+            QLabel#HeaderTitle { font-size: 18px; font-weight: bold; color: #0f2942; }
             QPushButton {
-                background-color: #14452f; color: white; border: none;
+                background-color: #0f2942; color: white; border: none;
                 padding: 8px 16px; border-radius: 4px; font-weight: bold;
             }
-            QPushButton:hover { background-color: #1e6243; }
+            QPushButton:hover { background-color: #1a446b; }
             QLineEdit, QTextEdit, QComboBox, QDoubleSpinBox {
                 background-color: white; border: 1px solid #cbd5e1;
                 border-radius: 4px; padding: 6px;
@@ -72,7 +77,7 @@ class GeoDataDesktopWindow(QMainWindow):
                 border: 1px solid #cbd5e1;
             }
             QHeaderView::section {
-                background-color: #eef5f0; padding: 6px;
+                background-color: #eef4fa; padding: 6px;
                 font-weight: bold; border: 1px solid #dde3ea;
             }
             """
@@ -84,7 +89,7 @@ class GeoDataDesktopWindow(QMainWindow):
         root_layout = QVBoxLayout(central)
 
         top_bar = QHBoxLayout()
-        title_lbl = QLabel("GeoData ML | Геоинформационный прогноз и пространственный SQL (20 640 объектов)")
+        title_lbl = QLabel("GeoStream ML | Поток NASA ISS & Глобальный сейсмомониторинг (10 738 событий)")
         title_lbl.setObjectName("HeaderTitle")
         self.user_lbl = QLabel("Не выполнен вход")
         top_bar.addWidget(title_lbl)
@@ -96,7 +101,7 @@ class GeoDataDesktopWindow(QMainWindow):
         root_layout.addWidget(self.tabs)
 
         self._build_login_tab()
-        self._build_predict_tab()
+        self._build_stream_tab()
         self._build_sql_tab()
         self._build_analytics_tab()
 
@@ -127,56 +132,61 @@ class GeoDataDesktopWindow(QMainWindow):
         layout.addWidget(box)
         self.tabs.addTab(tab, "Авторизация")
 
-    def _build_predict_tab(self) -> None:
+    def _build_stream_tab(self) -> None:
         tab = QWidget()
         layout = QVBoxLayout(tab)
 
+        stream_bar = QHBoxLayout()
+        self.stream_lbl = QLabel("Топик iss_telemetry (Kafka-поток): ожидание данных МКС...")
+        self.stream_lbl.setStyleSheet("font-weight: bold; padding: 8px; background: #e0f2fe; color: #0f2942; border-radius: 4px;")
+        btn_tick = QPushButton("Получить событие МКС")
+        btn_tick.clicked.connect(self._tick_stream)
+        stream_bar.addWidget(self.stream_lbl, stretch=1)
+        stream_bar.addWidget(btn_tick)
+        layout.addLayout(stream_bar)
+
+        self.stream_table = QTableWidget(0, 5)
+        self.stream_table.setFixedHeight(170)
+        self.stream_table.setHorizontalHeaderLabels(
+            ["Offset", "Время (UTC)", "Координаты МКС", "Ближайшее событие USGS", "Дистанция (Cython, км)"]
+        )
+        self.stream_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        layout.addWidget(self.stream_table)
+
         form = QFormLayout()
         self.lat_in = QDoubleSpinBox()
-        self.lat_in.setRange(32.0, 42.5)
+        self.lat_in.setRange(-90.0, 90.0)
         self.lat_in.setDecimals(4)
-        self.lat_in.setValue(37.7749)
+        self.lat_in.setValue(53.0195)
 
         self.lon_in = QDoubleSpinBox()
-        self.lon_in.setRange(-125.0, -114.0)
+        self.lon_in.setRange(-180.0, 180.0)
         self.lon_in.setDecimals(4)
-        self.lon_in.setValue(-122.4194)
+        self.lon_in.setValue(158.6503)
 
-        self.inc_in = QDoubleSpinBox()
-        self.inc_in.setRange(0.5, 20.0)
-        self.inc_in.setValue(6.5)
+        self.depth_in = QDoubleSpinBox()
+        self.depth_in.setRange(0.0, 700.0)
+        self.depth_in.setValue(45.0)
 
-        self.age_in = QDoubleSpinBox()
-        self.age_in.setRange(1.0, 100.0)
-        self.age_in.setValue(25.0)
-
-        self.rooms_in = QDoubleSpinBox()
-        self.rooms_in.setRange(1.0, 30.0)
-        self.rooms_in.setValue(5.8)
-
-        btn_predict = QPushButton("Рассчитать ML-прогноз и сохранить в БД")
+        btn_predict = QPushButton("Рассчитать ML-прогноз магнитуды")
         btn_predict.clicked.connect(self._run_prediction)
 
-        self.ml_result_lbl = QLabel("ML-прогноз: задайте координаты и параметры объекта")
+        self.ml_result_lbl = QLabel("ML-прогноз: задайте глобальные координаты (по умолчанию Камчатка)")
         self.ml_result_lbl.setFont(QFont("Arial", 10, QFont.Weight.Bold))
-        self.ml_result_lbl.setStyleSheet("color: #14452f; padding: 8px; background: #d8f3dc; border-radius: 4px;")
+        self.ml_result_lbl.setStyleSheet("color: #0f2942; padding: 6px; background: #dcfce7; border-radius: 4px;")
 
-        form.addRow("Широта (Latitude):", self.lat_in)
-        form.addRow("Долгота (Longitude):", self.lon_in)
-        form.addRow("Медианный доход (MedInc, $10k):", self.inc_in)
-        form.addRow("Возраст застройки (лет):", self.age_in)
-        form.addRow("Среднее число комнат:", self.rooms_in)
+        form.addRow("Широта (-90..90):", self.lat_in)
+        form.addRow("Долгота (-180..180):", self.lon_in)
+        form.addRow("Глубина очага (км):", self.depth_in)
         form.addRow(btn_predict)
         form.addRow(self.ml_result_lbl)
         layout.addLayout(form)
 
-        self.history_table = QTableWidget(0, 6)
-        self.history_table.setHorizontalHeaderLabels(
-            ["ID", "Широта", "Долгота", "Доход", "Прогноз (USD)", "Дата"]
-        )
-        self.history_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
+        self.history_table = QTableWidget(0, 5)
+        self.history_table.setHorizontalHeaderLabels(["ID", "Координаты", "Глубина", "Прогноз магнитуды", "Риск"])
+        self.history_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.history_table)
-        self.tabs.addTab(tab, "ML-прогноз по координатам")
+        self.tabs.addTab(tab, "Поток МКС & ML-прогноз")
 
     def _build_sql_tab(self) -> None:
         tab = QWidget()
@@ -188,32 +198,32 @@ class GeoDataDesktopWindow(QMainWindow):
         for r in fetch_all("SELECT name FROM regions ORDER BY region_id", db_path=self.db_path):
             self.sql_region.addItem(r["name"])
 
-        self.sql_min_lat = QLineEdit()
-        self.sql_min_lat.setPlaceholderText("Мин. широта (напр. 37.0)")
-        self.sql_min_inc = QLineEdit()
-        self.sql_min_inc.setPlaceholderText("Мин. доход (напр. 5.0)")
+        self.sql_min_mag = QLineEdit()
+        self.sql_min_mag.setPlaceholderText("Мин. магнитуда (напр. 4.5)")
+        self.sql_place = QLineEdit()
+        self.sql_place.setPlaceholderText("Место (Kamchatka, Japan...)")
 
         btn_run = QPushButton("Выполнить SQL")
         btn_run.clicked.connect(self._run_sql_builder)
 
-        filter_row.addWidget(QLabel("Кластер:"))
+        filter_row.addWidget(QLabel("Макрорегион:"))
         filter_row.addWidget(self.sql_region)
-        filter_row.addWidget(self.sql_min_lat)
-        filter_row.addWidget(self.sql_min_inc)
+        filter_row.addWidget(self.sql_min_mag)
+        filter_row.addWidget(self.sql_place)
         filter_row.addWidget(btn_run)
         layout.addLayout(filter_row)
 
         self.sql_preview = QTextEdit()
         self.sql_preview.setReadOnly(True)
-        self.sql_preview.setFixedHeight(110)
+        self.sql_preview.setFixedHeight(105)
         self.sql_preview.setStyleSheet("background: #0f172a; color: #e2e8f0; font-family: monospace;")
         layout.addWidget(self.sql_preview)
 
-        self.sql_table = QTableWidget(0, 7)
+        self.sql_table = QTableWidget(0, 6)
         self.sql_table.setHorizontalHeaderLabels(
-            ["ID", "Кластер", "Широта", "Долгота", "Доход", "Возраст", "Стоимость (USD)"]
+            ["ID", "Макрорегион", "Координаты", "Глубина (км)", "Магнитуда", "Местоположение"]
         )
-        self.sql_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        self.sql_table.horizontalHeader().setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.sql_table)
         self.tabs.addTab(tab, "Пространственный SQL")
 
@@ -223,21 +233,21 @@ class GeoDataDesktopWindow(QMainWindow):
 
         m = self.ml_service.metrics
         metrics_txt = (
-            f"Модель: {m.get('model_version')} | Выборка: {m.get('sample_count')} объектов "
+            f"Модель: {m.get('model_version')} | Выборка: {m.get('sample_count')} глобальных событий "
             f"(train={m.get('train_count')}, test={m.get('test_count')}) | "
-            f"R² = {m.get('r2_score')} | MAE = {m.get('mae')} (~${m.get('mae_usd')}) | RMSE = {m.get('rmse')}"
+            f"R² = {m.get('r2_score')} | MAE = {m.get('mae')} | RMSE = {m.get('rmse')}"
         )
         lbl = QLabel(metrics_txt)
-        lbl.setStyleSheet("font-weight: bold; padding: 8px; background: #d8f3dc; color: #14452f; border-radius: 4px;")
+        lbl.setStyleSheet("font-weight: bold; padding: 8px; background: #dcfce7; color: #166534; border-radius: 4px;")
         layout.addWidget(lbl)
 
         self.region_table = QTableWidget(0, 6)
         self.region_table.setHorizontalHeaderLabels(
-            ["Кластер", "Объектов", "Средняя цена (USD)", "Средний доход", "Возраст", "Широта"]
+            ["Макрорегион", "Событий", "Средняя маг.", "Макс. маг.", "Ср. глубина (км)", "Сильных (>= 4.5)"]
         )
         self.region_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         layout.addWidget(self.region_table)
-        self.tabs.addTab(tab, "Геоаналитика и ML")
+        self.tabs.addTab(tab, "Геоаналитика")
 
     def _handle_login(self) -> None:
         username = self.login_input.text().strip()
@@ -262,7 +272,30 @@ class GeoDataDesktopWindow(QMainWindow):
         self.tabs.setTabEnabled(2, user["role_name"] in ("admin", "analyst"))
         self.tabs.setTabEnabled(3, True)
         self.tabs.setCurrentIndex(1)
+        self._tick_stream()
         self._refresh_all()
+        self.stream_timer.start(4000)
+
+    def _tick_stream(self) -> None:
+        msg = process_iss_tick(self.broker, db_path=self.db_path)
+        p = msg["payload"]
+        self.stream_lbl.setText(
+            f"NASA ISS [offset #{msg['offset']}]: Lat={p['latitude']}, Lon={p['longitude']}, "
+            f"Alt={p['altitude']} км, до ближайшего события ({p['nearest_place']}): {p['nearest_event_km']} км"
+        )
+        recent = self.broker.consume_recent("iss_telemetry", limit=6)
+        self.stream_table.setRowCount(len(recent))
+        for i, m in enumerate(recent):
+            pl = m["payload"]
+            vals = [
+                f"#{m['offset']}",
+                m["timestamp"],
+                f"{pl['latitude']}, {pl['longitude']}",
+                pl["nearest_place"],
+                f"{pl['nearest_event_km']} км",
+            ]
+            for j, val in enumerate(vals):
+                self.stream_table.setItem(i, j, QTableWidgetItem(str(val)))
 
     def _run_prediction(self) -> None:
         if not self.current_user:
@@ -270,33 +303,27 @@ class GeoDataDesktopWindow(QMainWindow):
         res = self.ml_service.predict(
             latitude=self.lat_in.value(),
             longitude=self.lon_in.value(),
-            med_inc=self.inc_in.value(),
-            house_age=self.age_in.value(),
-            ave_rooms=self.rooms_in.value(),
-            ave_bedrms=1.1,
-            population=1200.0,
-            ave_occup=2.7,
+            depth=self.depth_in.value(),
         )
         conn = get_connection(self.db_path)
         try:
             conn.execute(
                 """
                 INSERT INTO prediction_logs (
-                    user_id, latitude, longitude, med_inc, house_age,
-                    ave_rooms, ave_bedrms, population, ave_occup, predicted_val, model_version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    user_id, latitude, longitude, depth, nst, gap, rms,
+                    predicted_mag, risk_level, model_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     self.current_user["user_id"],
                     self.lat_in.value(),
                     self.lon_in.value(),
-                    self.inc_in.value(),
-                    self.age_in.value(),
-                    self.rooms_in.value(),
-                    1.1,
-                    1200.0,
-                    2.7,
-                    res.predicted_val,
+                    self.depth_in.value(),
+                    24.0,
+                    95.0,
+                    0.55,
+                    res.predicted_mag,
+                    res.risk_level,
                     res.model_version,
                 ),
             )
@@ -305,30 +332,28 @@ class GeoDataDesktopWindow(QMainWindow):
             conn.close()
 
         self.ml_result_lbl.setText(
-            f"ML-прогноз сохранён: ${res.predicted_usd:,} (индекс {res.predicted_val}, {res.model_version})".replace(",", " ")
+            f"ML-прогноз сохранён: магнитуда {res.predicted_mag} | {res.risk_level}"
         )
         self._refresh_all()
 
     def _run_sql_builder(self) -> None:
-        min_lat = float(self.sql_min_lat.text()) if self.sql_min_lat.text().strip() else None
-        min_inc = float(self.sql_min_inc.text()) if self.sql_min_inc.text().strip() else None
+        min_mag = float(self.sql_min_mag.text()) if self.sql_min_mag.text().strip() else None
         sql_text, rows = build_and_execute_geo_query(
             region_name=self.sql_region.currentText() or None,
-            min_lat=min_lat,
-            min_income=min_inc,
+            min_mag=min_mag,
+            search_place=self.sql_place.text().strip() or None,
             db_path=self.db_path,
         )
         self.sql_preview.setPlainText(sql_text)
         self.sql_table.setRowCount(len(rows))
         for i, r in enumerate(rows):
             vals = [
-                f"#{r['object_id']}",
+                f"#{r['event_id']}",
                 r["region_name"],
-                r["latitude"],
-                r["longitude"],
-                r["med_inc"],
-                r["house_age"],
-                f"${int(r['price_usd']):,}".replace(",", " "),
+                f"{r['latitude']}, {r['longitude']}",
+                r["depth_km"],
+                r["mag"],
+                r["place"],
             ]
             for j, val in enumerate(vals):
                 self.sql_table.setItem(i, j, QTableWidgetItem(str(val)))
@@ -340,11 +365,10 @@ class GeoDataDesktopWindow(QMainWindow):
             for i, h in enumerate(hist):
                 vals = [
                     f"#{h['log_id']}",
-                    h["latitude"],
-                    h["longitude"],
-                    h["med_inc"],
-                    f"${int(h['predicted_usd']):,}".replace(",", " "),
-                    h["created_at"],
+                    f"{h['latitude']}, {h['longitude']}",
+                    h["depth"],
+                    h["predicted_mag"],
+                    h["risk_level"],
                 ]
                 for j, val in enumerate(vals):
                     self.history_table.setItem(i, j, QTableWidgetItem(str(val)))
@@ -357,11 +381,11 @@ class GeoDataDesktopWindow(QMainWindow):
         for i, r in enumerate(regs):
             vals = [
                 r["region_name"],
-                r["object_count"],
-                f"${int(r['avg_price_usd']):,}".replace(",", " "),
-                r["avg_income"],
-                r["avg_age"],
-                f"{r['min_lat']}..{r['max_lat']}",
+                r["event_count"],
+                r["avg_mag"],
+                r["max_mag"],
+                r["avg_depth_km"],
+                r["strong_events"],
             ]
             for j, val in enumerate(vals):
                 self.region_table.setItem(i, j, QTableWidgetItem(str(val)))
@@ -369,7 +393,7 @@ class GeoDataDesktopWindow(QMainWindow):
 
 def main() -> None:
     app = QApplication(sys.argv)
-    win = GeoDataDesktopWindow()
+    win = GeoStreamDesktopWindow()
     win.show()
     sys.exit(app.exec())
 

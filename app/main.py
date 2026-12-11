@@ -1,14 +1,16 @@
-"""Главный модуль веб-приложения FastAPI для GeoData ML."""
+"""Главный модуль веб-приложения FastAPI для GeoStream ML (NASA ISS + USGS + Kafka-поток)."""
 
 from __future__ import annotations
 
+import asyncio
+import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from fastapi import FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel, Field
 
@@ -16,50 +18,72 @@ from app.database import DB_PATH, fetch_all, fetch_one, get_connection, hash_pas
 from app.ml_model import GeoDataMLService
 from app.queries import (
     build_and_execute_geo_query,
-    get_map_sample,
+    get_recent_iss_telemetry,
     get_region_summary,
     get_user_prediction_history,
 )
+from app.stream_broker import KafkaLikeBroker, process_iss_tick
 
-BASE_DIR = Path(__file__).resolve().parent.parent
 TEMPLATES_DIR = Path(__file__).resolve().parent / "templates"
-ASSETS_DIR = BASE_DIR / "report_assets"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 ml_service = GeoDataMLService()
+broker = KafkaLikeBroker()
 
 
-class GeoPredictRequest(BaseModel):
-    """Схема запроса на ML-прогноз стоимости объекта по геоданным."""
+class SeismicPredictRequest(BaseModel):
+    """Схема запроса на ML-прогноз магнитуды по глобальным координатам."""
 
-    latitude: float = Field(..., ge=32.0, le=42.5)
-    longitude: float = Field(..., ge=-125.0, le=-114.0)
-    med_inc: float = Field(..., gt=0.0, le=20.0)
-    house_age: float = Field(..., ge=1.0, le=100.0)
-    ave_rooms: float = Field(..., gt=0.5, le=50.0)
-    ave_bedrms: float = Field(1.1, gt=0.2, le=20.0)
-    population: float = Field(1200.0, ge=1.0, le=50000.0)
-    ave_occup: float = Field(2.8, gt=0.5, le=50.0)
+    latitude: float = Field(..., ge=-90.0, le=90.0)
+    longitude: float = Field(..., ge=-180.0, le=180.0)
+    depth: float = Field(..., ge=0.0, le=700.0)
+    nst: float = Field(24.0, ge=1.0, le=500.0)
+    gap: float = Field(95.0, ge=0.0, le=360.0)
+    rms: float = Field(0.55, ge=0.0, le=10.0)
     user_id: int = 1
 
 
-def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
-    """Фабрика FastAPI-приложения."""
+def create_app(db_path: Path | str = DB_PATH, enable_background_stream: bool = True) -> FastAPI:
+    """Фабрика FastAPI-приложения с потоковым Producer/Consumer циклом."""
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         init_db(db_path=db_path)
         ml_service.load_or_train(db_path=db_path)
-        yield
+
+        rows = fetch_all("SELECT latitude, longitude, place FROM seismic_events", db_path=db_path)
+        coords_cache = (
+            np.ascontiguousarray([r["latitude"] for r in rows], dtype=np.float64),
+            np.ascontiguousarray([r["longitude"] for r in rows], dtype=np.float64),
+            [r["place"] for r in rows],
+        )
+
+        # Первый тик сразу при старте
+        process_iss_tick(broker, db_path=db_path, coords_cache=coords_cache)
+
+        stop_event = asyncio.Event()
+
+        async def _producer_loop() -> None:
+            while not stop_event.is_set():
+                await asyncio.sleep(4.0)
+                if stop_event.is_set():
+                    break
+                await asyncio.to_thread(process_iss_tick, broker, db_path, coords_cache)
+
+        bg_task = asyncio.create_task(_producer_loop()) if enable_background_stream else None
+        try:
+            yield
+        finally:
+            stop_event.set()
+            if bg_task is not None:
+                bg_task.cancel()
 
     app = FastAPI(
-        title="GeoData ML — Интеллектуальная геоинформационная система",
-        version="1.0.0",
+        title="GeoStream ML — Потоковая система реального времени (NASA ISS + USGS)",
+        version="2.0.0",
         lifespan=lifespan,
     )
     app.state.db_path = db_path
-    ASSETS_DIR.mkdir(parents=True, exist_ok=True)
-    app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 
     def get_current_user(request: Request) -> dict[str, Any] | None:
         user_id = request.cookies.get("session_user_id")
@@ -82,40 +106,76 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             "status": "ok",
             "model_loaded": ml_service.model is not None,
             "sample_count": ml_service.metrics.get("sample_count", 0),
+            "broker_offsets": broker.offsets,
         }
 
+    @app.post("/api/stream/tick")
+    def api_stream_tick() -> dict[str, Any]:
+        """Принудительно публикует событие телеметрии МКС в топик брокера."""
+        return process_iss_tick(broker, db_path=app.state.db_path)
+
+    @app.get("/api/stream/recent")
+    def api_stream_recent(topic: str = "iss_telemetry", limit: int = 15) -> dict[str, Any]:
+        return {
+            "topic": topic,
+            "offset": broker.offsets.get(topic, 0),
+            "messages": broker.consume_recent(topic=topic, limit=limit),
+        }
+
+    @app.get("/api/stream/events")
+    async def api_stream_sse():
+        """Server-Sent Events (SSE) поток реального времени из брокера."""
+        q = broker.subscribe()
+
+        async def event_gen():
+            try:
+                for recent in broker.consume_recent("iss_telemetry", limit=3)[::-1]:
+                    yield f"data: {json.dumps(recent, ensure_ascii=False)}\n\n"
+                while True:
+                    msg = await q.get()
+                    data = {
+                        "topic": msg.topic,
+                        "partition": msg.partition,
+                        "offset": msg.offset,
+                        "key": msg.key,
+                        "timestamp": msg.timestamp,
+                        "payload": msg.payload,
+                    }
+                    yield f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+            finally:
+                broker.unsubscribe(q)
+
+        return StreamingResponse(event_gen(), media_type="text/event-stream")
+
     @app.post("/api/predict")
-    def api_predict(payload: GeoPredictRequest) -> dict[str, Any]:
+    def api_predict(payload: SeismicPredictRequest) -> dict[str, Any]:
         res = ml_service.predict(
             latitude=payload.latitude,
             longitude=payload.longitude,
-            med_inc=payload.med_inc,
-            house_age=payload.house_age,
-            ave_rooms=payload.ave_rooms,
-            ave_bedrms=payload.ave_bedrms,
-            population=payload.population,
-            ave_occup=payload.ave_occup,
+            depth=payload.depth,
+            nst=payload.nst,
+            gap=payload.gap,
+            rms=payload.rms,
         )
         conn = get_connection(app.state.db_path)
         try:
             conn.execute(
                 """
                 INSERT INTO prediction_logs (
-                    user_id, latitude, longitude, med_inc, house_age,
-                    ave_rooms, ave_bedrms, population, ave_occup, predicted_val, model_version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    user_id, latitude, longitude, depth, nst, gap, rms,
+                    predicted_mag, risk_level, model_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     payload.user_id,
                     payload.latitude,
                     payload.longitude,
-                    payload.med_inc,
-                    payload.house_age,
-                    payload.ave_rooms,
-                    payload.ave_bedrms,
-                    payload.population,
-                    payload.ave_occup,
-                    res.predicted_val,
+                    payload.depth,
+                    payload.nst,
+                    payload.gap,
+                    payload.rms,
+                    res.predicted_mag,
+                    res.risk_level,
                     res.model_version,
                 ),
             )
@@ -123,24 +183,29 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         finally:
             conn.close()
 
+        broker.produce(
+            topic="seismic_alerts",
+            key=f"ml-{payload.latitude:.2f},{payload.longitude:.2f}",
+            payload={"predicted_mag": res.predicted_mag, "risk_level": res.risk_level},
+        )
         return {
-            "predicted_val": res.predicted_val,
-            "predicted_usd": res.predicted_usd,
+            "predicted_mag": res.predicted_mag,
+            "risk_level": res.risk_level,
             "model_version": res.model_version,
         }
 
     @app.get("/api/geo-objects")
     def api_geo_objects(
         region_name: str | None = None,
-        min_lat: float | None = None,
-        max_lat: float | None = None,
-        min_income: float | None = None,
+        min_mag: float | None = None,
+        max_depth: float | None = None,
+        search_place: str | None = None,
     ) -> JSONResponse:
         sql, rows = build_and_execute_geo_query(
             region_name=region_name,
-            min_lat=min_lat,
-            max_lat=max_lat,
-            min_income=min_income,
+            min_mag=min_mag,
+            max_depth=max_depth,
+            search_place=search_place,
             db_path=app.state.db_path,
         )
         return JSONResponse({"sql": sql, "count": len(rows), "items": rows})
@@ -150,7 +215,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         return {
             "ml_metrics": ml_service.metrics,
             "regions": get_region_summary(db_path=app.state.db_path),
-            "map_points_count": len(get_map_sample(db_path=app.state.db_path)),
+            "broker_offsets": broker.offsets,
         }
 
     @app.get("/login", response_class=HTMLResponse)
@@ -187,10 +252,17 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         if not user:
             return RedirectResponse(url="/login", status_code=303)
         history = get_user_prediction_history(user["user_id"], db_path=app.state.db_path)
+        stream_msgs = broker.consume_recent("iss_telemetry", limit=8)
         return templates.TemplateResponse(
             request,
             "index.html",
-            {"user": user, "history": history, "last_prediction": None},
+            {
+                "user": user,
+                "history": history,
+                "last_prediction": None,
+                "stream_msgs": stream_msgs,
+                "broker_offsets": broker.offsets,
+            },
         )
 
     @app.post("/predict-web", response_class=HTMLResponse)
@@ -198,68 +270,57 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         request: Request,
         latitude: float = Form(...),
         longitude: float = Form(...),
-        med_inc: float = Form(...),
-        house_age: float = Form(...),
-        ave_rooms: float = Form(...),
-        ave_bedrms: float = Form(1.1),
-        population: float = Form(1200.0),
-        ave_occup: float = Form(2.8),
+        depth: float = Form(...),
+        nst: float = Form(24.0),
+        gap: float = Form(95.0),
+        rms: float = Form(0.55),
     ):
         user = get_current_user(request)
         if not user:
             return RedirectResponse(url="/login", status_code=303)
 
-        res = ml_service.predict(
-            latitude=latitude,
-            longitude=longitude,
-            med_inc=med_inc,
-            house_age=house_age,
-            ave_rooms=ave_rooms,
-            ave_bedrms=ave_bedrms,
-            population=population,
-            ave_occup=ave_occup,
-        )
+        res = ml_service.predict(latitude=latitude, longitude=longitude, depth=depth, nst=nst, gap=gap, rms=rms)
         conn = get_connection(app.state.db_path)
         try:
             conn.execute(
                 """
                 INSERT INTO prediction_logs (
-                    user_id, latitude, longitude, med_inc, house_age,
-                    ave_rooms, ave_bedrms, population, ave_occup, predicted_val, model_version
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    user_id, latitude, longitude, depth, nst, gap, rms,
+                    predicted_mag, risk_level, model_version
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (
-                    user["user_id"],
-                    latitude,
-                    longitude,
-                    med_inc,
-                    house_age,
-                    ave_rooms,
-                    ave_bedrms,
-                    population,
-                    ave_occup,
-                    res.predicted_val,
-                    res.model_version,
-                ),
+                (user["user_id"], latitude, longitude, depth, nst, gap, rms, res.predicted_mag, res.risk_level, res.model_version),
             )
             conn.commit()
         finally:
             conn.close()
 
+        broker.produce(
+            topic="seismic_alerts",
+            key=f"web-{latitude:.2f},{longitude:.2f}",
+            payload={"predicted_mag": res.predicted_mag, "risk_level": res.risk_level},
+        )
         history = get_user_prediction_history(user["user_id"], db_path=app.state.db_path)
+        stream_msgs = broker.consume_recent("iss_telemetry", limit=8)
         return templates.TemplateResponse(
             request,
             "index.html",
-            {"user": user, "history": history, "last_prediction": res},
+            {
+                "user": user,
+                "history": history,
+                "last_prediction": res,
+                "stream_msgs": stream_msgs,
+                "broker_offsets": broker.offsets,
+            },
         )
 
     @app.get("/admin", response_class=HTMLResponse)
     def admin_page(
         request: Request,
         region_name: str = "",
-        min_lat: str = "",
-        max_lat: str = "",
-        min_income: str = "",
+        min_mag: str = "",
+        max_depth: str = "",
+        search_place: str = "",
     ):
         user = get_current_user(request)
         if not user:
@@ -269,9 +330,9 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
 
         sql_text, rows = build_and_execute_geo_query(
             region_name=region_name or None,
-            min_lat=float(min_lat) if min_lat.strip() else None,
-            max_lat=float(max_lat) if max_lat.strip() else None,
-            min_income=float(min_income) if min_income.strip() else None,
+            min_mag=float(min_mag) if min_mag.strip() else None,
+            max_depth=float(max_depth) if max_depth.strip() else None,
+            search_place=search_place or None,
             db_path=app.state.db_path,
         )
         regions = fetch_all("SELECT name FROM regions ORDER BY region_id", db_path=app.state.db_path)
@@ -285,9 +346,9 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 "regions": [r["name"] for r in regions],
                 "filters": {
                     "region_name": region_name,
-                    "min_lat": min_lat,
-                    "max_lat": max_lat,
-                    "min_income": min_income,
+                    "min_mag": min_mag,
+                    "max_depth": max_depth,
+                    "search_place": search_place,
                 },
             },
         )
@@ -304,6 +365,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 "user": user,
                 "ml_metrics": ml_service.metrics,
                 "regions": get_region_summary(db_path=app.state.db_path),
+                "iss_rows": get_recent_iss_telemetry(limit=10, db_path=app.state.db_path),
             },
         )
 

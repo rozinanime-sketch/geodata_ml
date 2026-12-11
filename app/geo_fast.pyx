@@ -1,5 +1,5 @@
 # cython: language_level=3, boundscheck=False, wraparound=False, cdivision=True
-"""Высокопроизводительный Cython-модуль для пространственных вычислений по геоданным."""
+"""Высокопроизводительный Cython-модуль для глобальных пространственных вычислений."""
 
 from libc.math cimport asin, cos, sin, sqrt
 import numpy as np
@@ -10,18 +10,18 @@ cdef double EARTH_RADIUS_KM = 6371.0
 
 
 cpdef int classify_region_fast(double lat, double lon) noexcept nogil:
-    """Быстрая C-классификация координат по 4 географическим кластерам."""
-    if lat >= 36.8:
+    """Быстрая C-классификация глобальных координат по 4 макрорегионам Земли."""
+    if lon >= 100.0 or lon <= -150.0:
         return 1
-    if lat >= 34.6:
+    if lon < -30.0:
         return 2
-    if lon <= -117.6:
+    if lat >= 0.0:
         return 3
     return 4
 
 
 def classify_batch_fast(const double[::1] lats, const double[::1] lons):
-    """Пакетная C-классификация массива координат без GIL."""
+    """Пакетная C-классификация массива глобальных координат без GIL."""
     cdef Py_ssize_t n = lats.shape[0]
     cdef Py_ssize_t i
     out = np.empty(n, dtype=np.int32)
@@ -44,7 +44,7 @@ cpdef double haversine_km_fast(double lat1, double lon1, double lat2, double lon
 
 
 def batch_haversine_km(const double[::1] lats, const double[::1] lons, double target_lat, double target_lon):
-    """Вычисляет расстояния в км от заданной точки до всех 20 640 геообъектов без GIL."""
+    """Вычисляет расстояния в км от МКС до всех глобальных событий без GIL."""
     cdef Py_ssize_t n = lats.shape[0]
     cdef Py_ssize_t i
     out = np.empty(n, dtype=np.float64)

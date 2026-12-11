@@ -1,4 +1,4 @@
-"""Модуль инициализации и работы с базой данных SQLite для GeoData ML (20 640 геообъектов)."""
+"""Модуль инициализации и работы с БД SQLite для GeoStream ML (NASA ISS + USGS Global)."""
 
 from __future__ import annotations
 
@@ -7,24 +7,23 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from sklearn.datasets import fetch_california_housing
 import numpy as np
+import pandas as pd
 
 try:
     from app.geo_fast import classify_batch_fast as _cy_classify_batch
-except ImportError:  # fallback на чистый Python, если Cython-расширение не собрано
+except ImportError:
     _cy_classify_batch = None
 
 DB_PATH = Path(__file__).resolve().parent.parent / "geodata.db"
+CSV_PATH = Path(__file__).resolve().parent.parent / "data" / "usgs_global_earthquakes.csv"
 
 
 def hash_password(password: str) -> str:
-    """Возвращает SHA-256 хеш пароля."""
     return hashlib.sha256(password.encode("utf-8")).hexdigest()
 
 
 def get_connection(db_path: Path | str = DB_PATH) -> sqlite3.Connection:
-    """Создаёт подключение к SQLite с включёнными внешними ключами."""
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -52,26 +51,35 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS regions (
     region_id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
-    lat_min REAL NOT NULL,
-    lat_max REAL NOT NULL,
-    lon_min REAL NOT NULL,
-    lon_max REAL NOT NULL
+    description TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS geo_objects (
-    object_id INTEGER PRIMARY KEY AUTOINCREMENT,
+CREATE TABLE IF NOT EXISTS seismic_events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usgs_id TEXT UNIQUE,
     region_id INTEGER NOT NULL,
+    event_time TEXT NOT NULL,
     latitude REAL NOT NULL,
     longitude REAL NOT NULL,
-    med_inc REAL NOT NULL,
-    house_age REAL NOT NULL,
-    ave_rooms REAL NOT NULL,
-    ave_bedrms REAL NOT NULL,
-    population REAL NOT NULL,
-    ave_occup REAL NOT NULL,
-    med_house_val REAL NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    depth REAL NOT NULL,
+    mag REAL NOT NULL,
+    mag_type TEXT NOT NULL,
+    nst REAL NOT NULL,
+    gap REAL NOT NULL,
+    rms REAL NOT NULL,
+    place TEXT NOT NULL,
     FOREIGN KEY (region_id) REFERENCES regions(region_id)
+);
+
+CREATE TABLE IF NOT EXISTS iss_telemetry (
+    telemetry_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    altitude REAL NOT NULL,
+    velocity REAL NOT NULL,
+    visibility TEXT NOT NULL,
+    nearest_event_km REAL NOT NULL,
+    recorded_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 CREATE TABLE IF NOT EXISTS prediction_logs (
@@ -79,45 +87,35 @@ CREATE TABLE IF NOT EXISTS prediction_logs (
     user_id INTEGER NOT NULL,
     latitude REAL NOT NULL,
     longitude REAL NOT NULL,
-    med_inc REAL NOT NULL,
-    house_age REAL NOT NULL,
-    ave_rooms REAL NOT NULL,
-    ave_bedrms REAL NOT NULL,
-    population REAL NOT NULL,
-    ave_occup REAL NOT NULL,
-    predicted_val REAL NOT NULL,
+    depth REAL NOT NULL,
+    nst REAL NOT NULL,
+    gap REAL NOT NULL,
+    rms REAL NOT NULL,
+    predicted_mag REAL NOT NULL,
+    risk_level TEXT NOT NULL,
     model_version TEXT NOT NULL,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
-CREATE TABLE IF NOT EXISTS audit_history (
-    audit_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id INTEGER NOT NULL,
-    action TEXT NOT NULL,
-    details TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    FOREIGN KEY (user_id) REFERENCES users(user_id)
-);
-
-CREATE INDEX IF NOT EXISTS idx_geo_region ON geo_objects(region_id);
-CREATE INDEX IF NOT EXISTS idx_geo_coords ON geo_objects(latitude, longitude);
+CREATE INDEX IF NOT EXISTS idx_seismic_region ON seismic_events(region_id);
+CREATE INDEX IF NOT EXISTS idx_seismic_coords ON seismic_events(latitude, longitude);
 """
 
 
 def classify_region_id(lat: float, lon: float) -> int:
-    """Определяет идентификатор географического кластера по координатам."""
-    if lat >= 36.8:
-        return 1  # Северный кластер (Bay Area / Sacramento)
-    if lat >= 34.6:
-        return 2  # Центральный кластер
-    if lon <= -117.6:
-        return 3  # Южная агломерация (Los Angeles)
-    return 4      # Южный прибрежный / восточный кластер (San Diego / Inland)
+    """Классифицирует глобальные координаты по 4 макрорегионам Земли."""
+    if lon >= 100.0 or lon <= -150.0:
+        return 1  # Азиатско-Тихоокеанский пояс (Камчатка, Япония, Океания)
+    if lon < -30.0:
+        return 2  # Западное полушарие (Америка)
+    if lat >= 0.0:
+        return 3  # Евразия и Северная Атлантика
+    return 4      # Южное полушарие (Африка, Индийский и Южный океаны)
 
 
-def init_db(db_path: Path | str = DB_PATH) -> None:
-    """Создаёт таблицы и импортирует 20 640 реальных геообъектов при первом запуске."""
+def init_db(db_path: Path | str = DB_PATH, csv_path: Path | str = CSV_PATH) -> None:
+    """Создаёт таблицы и импортирует реальный глобальный датасет USGS при первом запуске."""
     conn = get_connection(db_path)
     try:
         conn.executescript(SCHEMA_SQL)
@@ -127,67 +125,72 @@ def init_db(db_path: Path | str = DB_PATH) -> None:
             cur.executemany(
                 "INSERT INTO roles (role_name, description) VALUES (?, ?)",
                 [
-                    ("admin", "Администратор: управление БД, переобучение ML-модели, SQL-конструктор"),
-                    ("analyst", "Геоаналитик: пространственные SQL-запросы и ML-прогнозирование"),
-                    ("viewer", "Пользователь: просмотр геокарты и базовый прогноз стоимости"),
+                    ("admin", "Администратор: управление потоковым брокером, БД и ML-моделью"),
+                    ("analyst", "Геоаналитик: пространственные SQL-запросы и мониторинг потока NASA/USGS"),
+                    ("viewer", "Пользователь: просмотр живого потока МКС и прогноз магнитуды"),
                 ],
             )
             cur.executemany(
                 "INSERT INTO users (username, full_name, email, password_hash, role_id) VALUES (?, ?, ?, ?, ?)",
                 [
-                    ("admin", "Рожин И. О.", "rozhin@geodata.local", hash_password("admin123"), 1),
-                    ("analyst1", "Соколов Д. А.", "sokolov@geodata.local", hash_password("analyst123"), 2),
-                    ("viewer1", "Петрова М. С.", "petrova@geodata.local", hash_password("viewer123"), 3),
+                    ("admin", "Рожин И. О.", "rozhin@geostream.local", hash_password("admin123"), 1),
+                    ("analyst1", "Соколов Д. А.", "sokolov@geostream.local", hash_password("analyst123"), 2),
+                    ("viewer1", "Петрова М. С.", "petrova@geostream.local", hash_password("viewer123"), 3),
                 ],
             )
             cur.executemany(
-                "INSERT INTO regions (region_id, name, lat_min, lat_max, lon_min, lon_max) VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO regions (region_id, name, description) VALUES (?, ?, ?)",
                 [
-                    (1, "Северный кластер (Bay Area / Sacramento)", 36.8, 42.0, -124.5, -119.5),
-                    (2, "Центральное побережье и долина", 34.6, 36.8, -122.0, -117.0),
-                    (3, "Южная агломерация (Los Angeles)", 32.5, 34.6, -120.5, -117.6),
-                    (4, "Юго-восточный кластер (San Diego / Inland)", 32.5, 34.6, -117.6, -114.0),
+                    (1, "Азиатско-Тихоокеанский пояс", "Восточная Азия, Камчатка, Япония, Океания"),
+                    (2, "Западное полушарие (Америка)", "Северная, Центральная и Южная Америка"),
+                    (3, "Евразия и Северная Атлантика", "Европа, Центральная и Западная Азия, Сев. Африка"),
+                    (4, "Южное полушарие", "Южная Атлантика, Индийский океан, Антарктика"),
                 ],
             )
 
-            dataset = fetch_california_housing(as_frame=True).frame
+            df = pd.read_csv(csv_path)
+            df = df.dropna(subset=["latitude", "longitude", "depth", "mag"]).copy()
+            df["nst"] = df["nst"].fillna(df["nst"].median())
+            df["gap"] = df["gap"].fillna(df["gap"].median())
+            df["rms"] = df["rms"].fillna(df["rms"].median())
+            df["magType"] = df["magType"].fillna("ml")
+            df["place"] = df["place"].fillna("Unknown location")
+
             if _cy_classify_batch is not None:
-                lats = np.ascontiguousarray(dataset["Latitude"].to_numpy(dtype=np.float64))
-                lons = np.ascontiguousarray(dataset["Longitude"].to_numpy(dtype=np.float64))
+                lats = np.ascontiguousarray(df["latitude"].to_numpy(dtype=np.float64))
+                lons = np.ascontiguousarray(df["longitude"].to_numpy(dtype=np.float64))
                 region_ids = _cy_classify_batch(lats, lons).tolist()
             else:
                 region_ids = [
-                    classify_region_id(float(lat), float(lon))
-                    for lat, lon in zip(dataset["Latitude"], dataset["Longitude"])
+                    classify_region_id(float(la), float(lo))
+                    for la, lo in zip(df["latitude"], df["longitude"])
                 ]
 
             rows_to_insert = [
                 (
+                    str(r.id),
                     int(reg_id),
-                    float(r.Latitude),
-                    float(r.Longitude),
-                    float(r.MedInc),
-                    float(r.HouseAge),
-                    float(r.AveRooms),
-                    float(r.AveBedrms),
-                    float(r.Population),
-                    float(r.AveOccup),
-                    float(r.MedHouseVal),
+                    str(r.time),
+                    float(r.latitude),
+                    float(r.longitude),
+                    float(r.depth),
+                    float(r.mag),
+                    str(r.magType),
+                    float(r.nst),
+                    float(r.gap),
+                    float(r.rms),
+                    str(r.place),
                 )
-                for reg_id, r in zip(region_ids, dataset.itertuples(index=False))
+                for reg_id, r in zip(region_ids, df.itertuples(index=False))
             ]
             cur.executemany(
                 """
-                INSERT INTO geo_objects (
-                    region_id, latitude, longitude, med_inc, house_age,
-                    ave_rooms, ave_bedrms, population, ave_occup, med_house_val
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT OR IGNORE INTO seismic_events (
+                    usgs_id, region_id, event_time, latitude, longitude,
+                    depth, mag, mag_type, nst, gap, rms, place
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 rows_to_insert,
-            )
-            cur.execute(
-                "INSERT INTO audit_history (user_id, action, details) VALUES (?, ?, ?)",
-                (1, "INIT_DB", f"Импортировано {len(rows_to_insert)} реальных геообъектов"),
             )
         conn.commit()
     finally:

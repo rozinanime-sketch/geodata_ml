@@ -3316,7 +3316,7 @@ static PyObject *__pyx_builtin_id;
 /* #### Code section: string_decls ### */
 static const char __pyx_k_c[] = "c";
 static const char __pyx_k_name[] = "name";
-static const char __pyx_k_Cython[] = "\320\222\321\213\321\201\320\276\320\272\320\276\320\277\321\200\320\276\320\270\320\267\320\262\320\276\320\264\320\270\321\202\320\265\320\273\321\214\320\275\321\213\320\271 Cython-\320\274\320\276\320\264\321\203\320\273\321\214 \320\264\320\273\321\217 \320\277\321\200\320\276\321\201\321\202\321\200\320\260\320\275\321\201\321\202\320\262\320\265\320\275\320\275\321\213\321\205 \320\262\321\213\321\207\320\270\321\201\320\273\320\265\320\275\320\270\320\271 \320\277\320\276 \320\263\320\265\320\276\320\264\320\260\320\275\320\275\321\213\320\274.";
+static const char __pyx_k_Cython[] = "\320\222\321\213\321\201\320\276\320\272\320\276\320\277\321\200\320\276\320\270\320\267\320\262\320\276\320\264\320\270\321\202\320\265\320\273\321\214\320\275\321\213\320\271 Cython-\320\274\320\276\320\264\321\203\320\273\321\214 \320\264\320\273\321\217 \320\263\320\273\320\276\320\261\320\260\320\273\321\214\320\275\321\213\321\205 \320\277\321\200\320\276\321\201\321\202\321\200\320\260\320\275\321\201\321\202\320\262\320\265\320\275\320\275\321\213\321\205 \320\262\321\213\321\207\320\270\321\201\320\273\320\265\320\275\320\270\320\271.";
 static const char __pyx_k_fortran[] = "fortran";
 static const char __pyx_k_Dimension_d_is_not_direct[] = "Dimension %d is not direct";
 static const char __pyx_k_Cannot_index_with_type_200U[] = "Cannot index with type \047%.200U\047";
@@ -3680,7 +3680,7 @@ static __pyx_mstatetype * const __pyx_mstate_global = &__pyx_mstate_global_stati
 #define __pyx_n_u_values __pyx_string_tab[116]
 #define __pyx_n_u_x __pyx_string_tab[117]
 #define __pyx_n_b_O __pyx_string_tab[118]
-#define __pyx_kp_b_iso88591_t3a_q_t3a_q_t3a_q_1 __pyx_string_tab[119]
+#define __pyx_kp_b_iso88591_t3fCt3a_q_t2Q_q_t3a_q_1 __pyx_string_tab[119]
 #define __pyx_kp_b_iso88591_F_1_F_3fBa_Q_E_aq_AU_at1D_AQ_1 __pyx_string_tab[120]
 #define __pyx_kp_b_iso88591_F_1_F_3fBa_E_aq_AU_1D_T_l_1 __pyx_string_tab[121]
 #define __pyx_kp_b_iso88591_RvRq_RvRq_Rq_Rq_Cq_RuCr_3awb_1G __pyx_string_tab[122]
@@ -17944,8 +17944,8 @@ static PyObject *__pyx_unpickle_Enum__set_state(struct __pyx_MemviewEnum_obj *__
  * 
  * 
  * cpdef int classify_region_fast(double lat, double lon) noexcept nogil:             # <<<<<<<<<<<<<<
- *     """ C-   4  ."""
- *     if lat >= 36.8:
+ *     """ C-    4  ."""
+ *     if lon >= 100.0 or lon <= -150.0:
 */
 
 static PyObject *__pyx_pw_3app_8geo_fast_1classify_region_fast(PyObject *__pyx_self, 
@@ -17958,24 +17958,39 @@ PyObject *__pyx_args, PyObject *__pyx_kwds
 static int __pyx_f_3app_8geo_fast_classify_region_fast(double __pyx_v_lat, double __pyx_v_lon, CYTHON_UNUSED int __pyx_skip_dispatch) {
   int __pyx_r;
   int __pyx_t_1;
+  int __pyx_t_2;
 
   /* "app/geo_fast.pyx":14
  * cpdef int classify_region_fast(double lat, double lon) noexcept nogil:
- *     """ C-   4  ."""
- *     if lat >= 36.8:             # <<<<<<<<<<<<<<
+ *     """ C-    4  ."""
+ *     if lon >= 100.0 or lon <= -150.0:             # <<<<<<<<<<<<<<
  *         return 1
- *     if lat >= 34.6:
+ *     if lon < -30.0:
 */
-  __pyx_t_1 = (__pyx_v_lat >= 36.8);
+  __pyx_t_2 = (__pyx_v_lon >= 100.0);
 
+  if (!__pyx_t_2) {
+
+  } else {
+
+    __pyx_t_1 = __pyx_t_2;
+
+    goto __pyx_L4_bool_binop_done;
+  }
+  __pyx_t_2 = (__pyx_v_lon <= -150.0);
+
+
+  __pyx_t_1 = __pyx_t_2;
+
+  __pyx_L4_bool_binop_done:;
   if (__pyx_t_1) {
 
 
     /* "app/geo_fast.pyx":15
- *     """ C-   4  ."""
- *     if lat >= 36.8:
+ *     """ C-    4  ."""
+ *     if lon >= 100.0 or lon <= -150.0:
  *         return 1             # <<<<<<<<<<<<<<
- *     if lat >= 34.6:
+ *     if lon < -30.0:
  *         return 2
 */
     {
@@ -17986,30 +18001,30 @@ static int __pyx_f_3app_8geo_fast_classify_region_fast(double __pyx_v_lat, doubl
 
     /* "app/geo_fast.pyx":14
  * cpdef int classify_region_fast(double lat, double lon) noexcept nogil:
- *     """ C-   4  ."""
- *     if lat >= 36.8:             # <<<<<<<<<<<<<<
+ *     """ C-    4  ."""
+ *     if lon >= 100.0 or lon <= -150.0:             # <<<<<<<<<<<<<<
  *         return 1
- *     if lat >= 34.6:
+ *     if lon < -30.0:
 */
   }
 
   /* "app/geo_fast.pyx":16
- *     if lat >= 36.8:
+ *     if lon >= 100.0 or lon <= -150.0:
  *         return 1
- *     if lat >= 34.6:             # <<<<<<<<<<<<<<
+ *     if lon < -30.0:             # <<<<<<<<<<<<<<
  *         return 2
- *     if lon <= -117.6:
+ *     if lat >= 0.0:
 */
-  __pyx_t_1 = (__pyx_v_lat >= 34.6);
+  __pyx_t_1 = (__pyx_v_lon < -30.0);
 
   if (__pyx_t_1) {
 
 
     /* "app/geo_fast.pyx":17
  *         return 1
- *     if lat >= 34.6:
+ *     if lon < -30.0:
  *         return 2             # <<<<<<<<<<<<<<
- *     if lon <= -117.6:
+ *     if lat >= 0.0:
  *         return 3
 */
     {
@@ -18019,29 +18034,29 @@ static int __pyx_f_3app_8geo_fast_classify_region_fast(double __pyx_v_lat, doubl
     goto __pyx_L0;
 
     /* "app/geo_fast.pyx":16
- *     if lat >= 36.8:
+ *     if lon >= 100.0 or lon <= -150.0:
  *         return 1
- *     if lat >= 34.6:             # <<<<<<<<<<<<<<
+ *     if lon < -30.0:             # <<<<<<<<<<<<<<
  *         return 2
- *     if lon <= -117.6:
+ *     if lat >= 0.0:
 */
   }
 
   /* "app/geo_fast.pyx":18
- *     if lat >= 34.6:
+ *     if lon < -30.0:
  *         return 2
- *     if lon <= -117.6:             # <<<<<<<<<<<<<<
+ *     if lat >= 0.0:             # <<<<<<<<<<<<<<
  *         return 3
  *     return 4
 */
-  __pyx_t_1 = (__pyx_v_lon <= -117.6);
+  __pyx_t_1 = (__pyx_v_lat >= 0.0);
 
   if (__pyx_t_1) {
 
 
     /* "app/geo_fast.pyx":19
  *         return 2
- *     if lon <= -117.6:
+ *     if lat >= 0.0:
  *         return 3             # <<<<<<<<<<<<<<
  *     return 4
  * 
@@ -18053,16 +18068,16 @@ static int __pyx_f_3app_8geo_fast_classify_region_fast(double __pyx_v_lat, doubl
     goto __pyx_L0;
 
     /* "app/geo_fast.pyx":18
- *     if lat >= 34.6:
+ *     if lon < -30.0:
  *         return 2
- *     if lon <= -117.6:             # <<<<<<<<<<<<<<
+ *     if lat >= 0.0:             # <<<<<<<<<<<<<<
  *         return 3
  *     return 4
 */
   }
 
   /* "app/geo_fast.pyx":20
- *     if lon <= -117.6:
+ *     if lat >= 0.0:
  *         return 3
  *     return 4             # <<<<<<<<<<<<<<
  * 
@@ -18078,8 +18093,8 @@ static int __pyx_f_3app_8geo_fast_classify_region_fast(double __pyx_v_lat, doubl
  * 
  * 
  * cpdef int classify_region_fast(double lat, double lon) noexcept nogil:             # <<<<<<<<<<<<<<
- *     """ C-   4  ."""
- *     if lat >= 36.8:
+ *     """ C-    4  ."""
+ *     if lon >= 100.0 or lon <= -150.0:
 */
 
   /* function exit code */
@@ -18095,7 +18110,7 @@ PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-PyDoc_STRVAR(__pyx_doc_3app_8geo_fast_classify_region_fast, "\320\221\321\213\321\201\321\202\321\200\320\260\321\217 C-\320\272\320\273\320\260\321\201\321\201\320\270\321\204\320\270\320\272\320\260\321\206\320\270\321\217 \320\272\320\276\320\276\321\200\320\264\320\270\320\275\320\260\321\202 \320\277\320\276 4 \320\263\320\265\320\276\320\263\321\200\320\260\321\204\320\270\321\207\320\265\321\201\320\272\320\270\320\274 \320\272\320\273\320\260\321\201\321\202\320\265\321\200\320\260\320\274.");
+PyDoc_STRVAR(__pyx_doc_3app_8geo_fast_classify_region_fast, "\320\221\321\213\321\201\321\202\321\200\320\260\321\217 C-\320\272\320\273\320\260\321\201\321\201\320\270\321\204\320\270\320\272\320\260\321\206\320\270\321\217 \320\263\320\273\320\276\320\261\320\260\320\273\321\214\320\275\321\213\321\205 \320\272\320\276\320\276\321\200\320\264\320\270\320\275\320\260\321\202 \320\277\320\276 4 \320\274\320\260\320\272\321\200\320\276\321\200\320\265\320\263\320\270\320\276\320\275\320\260\320\274 \320\227\320\265\320\274\320\273\320\270.");
 static PyMethodDef __pyx_mdef_3app_8geo_fast_1classify_region_fast = {"classify_region_fast", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_3app_8geo_fast_1classify_region_fast, __Pyx_METH_FASTCALL|METH_KEYWORDS, __pyx_doc_3app_8geo_fast_classify_region_fast};
 static PyObject *__pyx_pw_3app_8geo_fast_1classify_region_fast(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
@@ -18219,7 +18234,7 @@ static PyObject *__pyx_pf_3app_8geo_fast_classify_region_fast(CYTHON_UNUSED PyOb
  * 
  * 
  * def classify_batch_fast(const double[::1] lats, const double[::1] lons):             # <<<<<<<<<<<<<<
- *     """ C-    GIL."""
+ *     """ C-     GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]
 */
 
@@ -18231,7 +18246,7 @@ PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-PyDoc_STRVAR(__pyx_doc_3app_8geo_fast_2classify_batch_fast, "\320\237\320\260\320\272\320\265\321\202\320\275\320\260\321\217 C-\320\272\320\273\320\260\321\201\321\201\320\270\321\204\320\270\320\272\320\260\321\206\320\270\321\217 \320\274\320\260\321\201\321\201\320\270\320\262\320\260 \320\272\320\276\320\276\321\200\320\264\320\270\320\275\320\260\321\202 \320\261\320\265\320\267 GIL.");
+PyDoc_STRVAR(__pyx_doc_3app_8geo_fast_2classify_batch_fast, "\320\237\320\260\320\272\320\265\321\202\320\275\320\260\321\217 C-\320\272\320\273\320\260\321\201\321\201\320\270\321\204\320\270\320\272\320\260\321\206\320\270\321\217 \320\274\320\260\321\201\321\201\320\270\320\262\320\260 \320\263\320\273\320\276\320\261\320\260\320\273\321\214\320\275\321\213\321\205 \320\272\320\276\320\276\321\200\320\264\320\270\320\275\320\260\321\202 \320\261\320\265\320\267 GIL.");
 static PyMethodDef __pyx_mdef_3app_8geo_fast_3classify_batch_fast = {"classify_batch_fast", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_3app_8geo_fast_3classify_batch_fast, __Pyx_METH_FASTCALL|METH_KEYWORDS, __pyx_doc_3app_8geo_fast_2classify_batch_fast};
 static PyObject *__pyx_pw_3app_8geo_fast_3classify_batch_fast(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
@@ -18349,7 +18364,7 @@ static PyObject *__pyx_pf_3app_8geo_fast_2classify_batch_fast(CYTHON_UNUSED PyOb
 
   /* "app/geo_fast.pyx":25
  * def classify_batch_fast(const double[::1] lats, const double[::1] lons):
- *     """ C-    GIL."""
+ *     """ C-     GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]             # <<<<<<<<<<<<<<
  *     cdef Py_ssize_t i
  *     out = np.empty(n, dtype=np.int32)
@@ -18511,7 +18526,7 @@ static PyObject *__pyx_pf_3app_8geo_fast_2classify_batch_fast(CYTHON_UNUSED PyOb
  * 
  * 
  * def classify_batch_fast(const double[::1] lats, const double[::1] lons):             # <<<<<<<<<<<<<<
- *     """ C-    GIL."""
+ *     """ C-     GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]
 */
 
@@ -18785,7 +18800,7 @@ static PyObject *__pyx_pf_3app_8geo_fast_4haversine_km_fast(CYTHON_UNUSED PyObje
  * 
  * 
  * def batch_haversine_km(const double[::1] lats, const double[::1] lons, double target_lat, double target_lon):             # <<<<<<<<<<<<<<
- *     """         20 640   GIL."""
+ *     """           GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]
 */
 
@@ -18797,7 +18812,7 @@ PyObject *const *__pyx_args, Py_ssize_t __pyx_nargs, PyObject *__pyx_kwds
 PyObject *__pyx_args, PyObject *__pyx_kwds
 #endif
 ); /*proto*/
-PyDoc_STRVAR(__pyx_doc_3app_8geo_fast_6batch_haversine_km, "\320\222\321\213\321\207\320\270\321\201\320\273\321\217\320\265\321\202 \321\200\320\260\321\201\321\201\321\202\320\276\321\217\320\275\320\270\321\217 \320\262 \320\272\320\274 \320\276\321\202 \320\267\320\260\320\264\320\260\320\275\320\275\320\276\320\271 \321\202\320\276\321\207\320\272\320\270 \320\264\320\276 \320\262\321\201\320\265\321\205 20 640 \320\263\320\265\320\276\320\276\320\261\321\212\320\265\320\272\321\202\320\276\320\262 \320\261\320\265\320\267 GIL.");
+PyDoc_STRVAR(__pyx_doc_3app_8geo_fast_6batch_haversine_km, "\320\222\321\213\321\207\320\270\321\201\320\273\321\217\320\265\321\202 \321\200\320\260\321\201\321\201\321\202\320\276\321\217\320\275\320\270\321\217 \320\262 \320\272\320\274 \320\276\321\202 \320\234\320\232\320\241 \320\264\320\276 \320\262\321\201\320\265\321\205 \320\263\320\273\320\276\320\261\320\260\320\273\321\214\320\275\321\213\321\205 \321\201\320\276\320\261\321\213\321\202\320\270\320\271 \320\261\320\265\320\267 GIL.");
 static PyMethodDef __pyx_mdef_3app_8geo_fast_7batch_haversine_km = {"batch_haversine_km", (PyCFunction)(void(*)(void))(__Pyx_PyCFunction_FastCallWithKeywords)__pyx_pw_3app_8geo_fast_7batch_haversine_km, __Pyx_METH_FASTCALL|METH_KEYWORDS, __pyx_doc_3app_8geo_fast_6batch_haversine_km};
 static PyObject *__pyx_pw_3app_8geo_fast_7batch_haversine_km(PyObject *__pyx_self, 
 #if CYTHON_VECTORCALL
@@ -18933,7 +18948,7 @@ static PyObject *__pyx_pf_3app_8geo_fast_6batch_haversine_km(CYTHON_UNUSED PyObj
 
   /* "app/geo_fast.pyx":48
  * def batch_haversine_km(const double[::1] lats, const double[::1] lons, double target_lat, double target_lon):
- *     """         20 640   GIL."""
+ *     """           GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]             # <<<<<<<<<<<<<<
  *     cdef Py_ssize_t i
  *     out = np.empty(n, dtype=np.float64)
@@ -19092,7 +19107,7 @@ static PyObject *__pyx_pf_3app_8geo_fast_6batch_haversine_km(CYTHON_UNUSED PyObj
  * 
  * 
  * def batch_haversine_km(const double[::1] lats, const double[::1] lons, double target_lat, double target_lon):             # <<<<<<<<<<<<<<
- *     """         20 640   GIL."""
+ *     """           GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]
 */
 
@@ -21299,8 +21314,8 @@ __Pyx_RefNannySetupContext("PyInit_geo_fast", 0);
  * 
  * 
  * cpdef int classify_region_fast(double lat, double lon) noexcept nogil:             # <<<<<<<<<<<<<<
- *     """ C-   4  ."""
- *     if lat >= 36.8:
+ *     """ C-    4  ."""
+ *     if lon >= 100.0 or lon <= -150.0:
 */
   __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_3app_8geo_fast_1classify_region_fast, 0, __pyx_mstate_global->__pyx_n_u_classify_region_fast, NULL, __pyx_mstate_global->__pyx_n_u_app_geo_fast, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[0])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 12, __pyx_L1_error)
   __Pyx_GOTREF(__pyx_t_4);
@@ -21314,7 +21329,7 @@ __Pyx_RefNannySetupContext("PyInit_geo_fast", 0);
  * 
  * 
  * def classify_batch_fast(const double[::1] lats, const double[::1] lons):             # <<<<<<<<<<<<<<
- *     """ C-    GIL."""
+ *     """ C-     GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]
 */
   __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_3app_8geo_fast_3classify_batch_fast, 0, __pyx_mstate_global->__pyx_n_u_classify_batch_fast, NULL, __pyx_mstate_global->__pyx_n_u_app_geo_fast, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[1])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 23, __pyx_L1_error)
@@ -21344,7 +21359,7 @@ __Pyx_RefNannySetupContext("PyInit_geo_fast", 0);
  * 
  * 
  * def batch_haversine_km(const double[::1] lats, const double[::1] lons, double target_lat, double target_lon):             # <<<<<<<<<<<<<<
- *     """         20 640   GIL."""
+ *     """           GIL."""
  *     cdef Py_ssize_t n = lats.shape[0]
 */
   __pyx_t_4 = __Pyx_CyFunction_New(&__pyx_mdef_3app_8geo_fast_7batch_haversine_km, 0, __pyx_mstate_global->__pyx_n_u_batch_haversine_km, NULL, __pyx_mstate_global->__pyx_n_u_app_geo_fast, __pyx_mstate_global->__pyx_d, ((PyObject *)__pyx_mstate_global->__pyx_codeobj_tab[3])); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 46, __pyx_L1_error)
@@ -21357,7 +21372,7 @@ __Pyx_RefNannySetupContext("PyInit_geo_fast", 0);
 
   /* "app/geo_fast.pyx":1
  * # cython: language_level=3, boundscheck=False, wraparound=False, cdivision=True             # <<<<<<<<<<<<<<
- * """ Cython-     ."""
+ * """ Cython-    ."""
  * 
 */
   __pyx_t_4 = __Pyx_PyDict_NewPresized(0); if (unlikely(!__pyx_t_4)) __PYX_ERR(0, 1, __pyx_L1_error)
@@ -21544,30 +21559,30 @@ static int __Pyx_InitConstants(__pyx_mstatetype *__pyx_mstate) {
   CYTHON_UNUSED_VAR(__pyx_mstate);
   {
     const struct { const unsigned int length: 8; } str_length_index[] = {{6},{8},{1},{2},{15},{23},{25},{32},{20},{22},{1},{1},{37},{45},{22},{179},{8},{16},{15},{7},{6},{2},{9},{50},{30},{37},{5},{8},{8},{15},{20},{12},{9},{17},{8},{8},{12},{10},{8},{10},{8},{7},{14},{11},{10},{19},{14},{12},{10},{17},{13},{12},{12},{19},{8},{13},{3},{15},{12},{18},{4},{18},{1},{19},{20},{18},{5},{5},{15},{5},{6},{9},{5},{5},{7},{6},{7},{17},{1},{2},{5},{5},{5},{8},{3},{4},{4},{4},{3},{4},{4},{4},{7},{4},{1},{4},{4},{2},{5},{3},{3},{8},{4},{3},{8},{10},{5},{4},{5},{4},{4},{6},{10},{10},{6},{6},{6},{1}};
-    const struct { const unsigned int length: 7; } bytes_length_index[] = {{1},{49},{78},{82},{120}};
+    const struct { const unsigned int length: 7; } bytes_length_index[] = {{1},{57},{78},{82},{120}};
     #ifndef CYTHON_COMPRESS_STRINGS
       #define CYTHON_COMPRESS_STRINGS 90
     #endif
-    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (970 bytes) */
-static const char cstring[] = "x\332\215T\315o\033E\024W\204\021\245TB\255R\t!!M\020\222\0174\013N,\204PU\024\234\004\345@\311\007A\3454\232\235}k\017\231\235Y\317\207\353\345\324\243\217{\364\321G\037}\364\261\307\034}\3641\177\novm\307\240R\261\332\331}\363\276\3477\357=\302\034\371vHt\374\047p\367\"\372\201<\377\0052m\212\337\005\274&:%\317\271VNt\275\366\2260\225\220D\230\240\370o\266Pk\201uF$\220l)\023m\336+\377\047o\243\371\342\307\016SJ;\302\254\025]E\234&\006X\262\257\225,HV%9\300$\317\324\200I\221\220L\047\360\214\3000G[t\325\344\315\020\267\231j\343\014S\315g\244\213\256\326\312\266\307r\300P\204\r\205%/\265\003\342z\210D\247p=\255\010\362\022\220\"\006\303\034`\264\220\037z5AI\221\363\223\363\375\366\367\355*[\003\0017K\254\217\271\304D\301\006\320b/\244C\357\256\310\301F\344,%\205\366D\001\346\205\247\310Qo\333\300\365@\021\013.\020\244Y\235\2319\241\025Es\241\272\315\025Lb\000\301\372\224I\013\021K\022\212z\300\362\374\233.h\2322\353\242\274\030r-e\320\325\312F,\346\211\260,\226\000*|\273\\\330\232J\224\306\003\246\314KG(5\220x\016\224\222\304W\021\224V\373x\340\201`\022\245\\(\341(\365\225a\0203)5G\\\0103\206\025$a\216E\357\220\326\020\007\214\352\333\265\321\321U\347\354\354DJ\221[a\257\240\357Aq\010u\026\335\227\034\245\347\305\020\3271\342M_\302\320]BJ\351\n\023\314\021\363\t\250\335\023]p\302A\026\030I\260\301\047\365\212\207?\212\354\332Jd9\026B\2402&T\365\327\211\227\225L\261\254\376\207\360\224\"\212\224\367\200\337X\237\325\273\225\227@\206\033\255)\257r\301o\320\303\211Z\353\r\\@!\370\350{&\327n\327\360n(^\025\331\026\003\206a\203\025\260I\305n\245\276\241\357\355\034\330p\026a)\327F{,5\300\313^COc\237\246X\272y\036\255K\203\331Bq\241\243\215\272\215\231\205\2309\336\243=6\000c\221Go2^\201*\322\202\326\262`\273a\031\350\206\252\254yA\037\201\304\336\342\350\207\337p\355\225K\002<\325\047\344V\317\024\310rW\340Mc{\002\"U\265\024\030\243M*Y\327\246R3\367]\033\2734cn\325\253\333\tU\321\204Hp*\300P(wx\020n\333\326\237\277@2\207o\013\327\001.+q6h\325\302u\200\313\342\220\010""\023\"L\006\025\220\305\311\222\251\034\223\310\013\314\r\201\300\227\006\215\034\017\220\353<\034\320b\233#\342\253\356\250\2128\004B\010\r^\003\344\326i\\\306s\207\034\2540\212q\327\224VX\024\350\312\347\330\024\200\223\306\203\035\376\372f\347\256\361\321\0337:\034\261\345\203OG\375\345{w\237\214Z\301\340\263qc|:\331\233\264\356\032\017G_\216N\313\275\362\260L\307?\215\331\262\361\305\370\342\356\343\207\313\007\217F\047\345\323\222\225\375\345\243\335\362\250\274^|\036M\331\324\315Z\263\343yc~4\277\370_\336\310d\347?\274}=mM\217g;\263\335\331o\363\307\363\257\346\362vo\313\343\207\343\313\361`r9\301\234\337\261\331&v\313N\331\2576~\322\231\230\351\223\351!\346\371z\026\317?\230\267\346?\277=x{u\273s\373\3646^\234_/\256_-^\375\021\302\264Gf\361xo\362d\322\236\364\247\215\351\321\364\342o\034\330\234\325";
-    PyObject *data = __Pyx_DecompressString(cstring, 970, 1);
+    #if (CYTHON_COMPRESS_STRINGS) == 1 /* compression: zlib (983 bytes) */
+static const char cstring[] = "x\332\215T\315o\033E\024W\204\021\245TB\255R\251BB\232 $\037h\026\034[\010\241\252(8\t\312\201\222\017\202\312i4;\373\326\0362;\263\236\017\327\313\251\307=\372\350\243\217>\372\350c\2179\372\230c\376\024\336\254\275\216A\005\261\332\331}\363\276\3477\357=\302\034\371fDt\374\007p\3672\372\236\274\370\0312m\212\337\004\274!:%/\270VN\364\274\366\2260\225\220D\230\240\370O\266P\265\300:#\022H\266\224\2116\377)\377;o\243\371\362\207.SJ;\302\254\025=E\234&\006X\262\257\225,HV%9\304$O\325\220I\221\220L\047\360\234\300(G[t\325\344\315\020\267\231j\343\014S\315\347\244\207\256je\333g9`(\302F\302\222W\332\001q}D\242[\270\276V\004y\tH\021\203a\0160Z\310\017\275\232\240\244\310\331\361\331~\347\273N\225\255\201\200\233%\326\307\\b\242`\003h\261\027\322\241wW\344`#r\232\222B{\242\000\363\302S\344\250\267m\340\372\240\210\005\027\010\322\254\316\314\234\320\212\242\271P\275\346\032&1\204`}\302\244\205\210%\tE=`y\376u\0174M\231uQ^\214\270\2262\350je#\026\363DX\026K\000\025\276=.\354\212J\224\306\003\246\314KG(5\220x\016\224\222\304W\021\224V\373x\340\241`\022\245\\(\341(\365\225a\0203)5G\\\0103\206\025$a\216E\357\221\256 \016\030\255n\327F\207\227\335\323\323c)En\205\275\204\201\007\305!\324Yt_r\224\236\025#\\G\2107}\005#w\001)\245kL0G\314\047\240vO\364\300\t\007Y`$\301\006\237\324+\036\376(\262\265\225\310r,\204@eL\250\352\257\023/+\231b\331\352\037\302S\212(R\336\007~m}\266\332\255\275\0042\334\350\212\362*\027\374\032=\034\253Zo\350\002\n\301\307\3003Y\273\255\341\335P\274*\262-\006\214\302\006+`\223\212\335J}C\337\3339\260\341,\302R\256\215\366Xj\200\227]COc\237\246X\272y\036\325\245\301l\241\270\320\321F\335\306\314B\314\034\357\323>\033\202\261\310\243\327\031\257@\025iAW\262`\273a\031\350\205\252\\\361\202>\002\211\275\305\321\017\277\346\332+\227\004x\252O\310m5S \313]\2017\215\355\t\210T\325R`\2146\251d=\233J\315\334\267\035\354\322\214\271u\257n\047TE\023\"\301\251\000#\241\\\373 \334\266]}\376\004\311\034\276-\\\007\270\254\304\331\240U\013\327\001.\213C\"L\2100\031T@""\026\047K\246rL\"/07\004\002_\0324r<@\256\363p@\213m\216\210\257\273\243*\342\020\010!4x\r\220[\247q\031\317\035r\260\302(\306\255)\255\260(\320\225\317\261)\000\047\215\007;\372\345\355\316]\343\243\267\256l\227\351\270;v\223\366\204\335>\370\264\034\334V\334\203\362|k\327.k\331\047e+\030>\2334&\047\323\275i\353\256\361\260\374\242<\031\357\215\333\343t\362#\372h|>9\277\373\370\341\355\203G\345\361\370\351\230\215\007\267\217v\307\207\343\253\345g\321\214\315\334\2745?Z4\026\207\213\363\377\345\215Lw\376\305\333W\263\326\354h\2763\337\235\377\272x\274\370r!o\366\266<~8\271\230\014\247\027S\314\371=\233mb\027\217?\2506~\332\235\232\331\223Y\033\363|3\217\027\037,Z\213\237\336\035\274\273\274\331\271yz\023/\317\256\226W\257\227\257\177\017a:\245Y>\336\233>\231v\246\203Ycv8;\377\013\204x\240d";
+    PyObject *data = __Pyx_DecompressString(cstring, 983, 1);
     #define __Pyx_DecompressString_LZSS_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (1278 bytes) */
-static const char cstring[] = "\377 at 0x o\377bject>.:\377 <Memory\377View of \377<contigu\377ous and gdir%\001\007\rin\021\005\177strided\"\010o or \004\031><(\t\376A\006>?Canno\377t assign\377 to read\177-only m\240\002\375v\242\000Invali\377d mode, \347exp\305\000|\000\047c\047\376t\001\047fortra\237n\047, gH\000%\005s\357hape\222\000 ax\377is Note \373th\207 Cytho\373n \021\000delib\237eratek\000\320\001c\367ter!\001n PE\337P-484\212\"re\376\264!s subcl\366\246\000es\261!buil\373ti\260\000ypes.\377 If you \223ne\224 \303\000p\316\000%\tt\177hen set\200\000\367e \047\357\002atio\377n_typing\355\047\355$iv\242\000o F\377alse.add\375_\231 eapp/g\377eo_fast.\177pyxcoll\306@\376;\000s.abcdi\177sableen\002\001\357gcis\004\003dno\377 default\377 __reduc\277e__ du]\002n\367on-\302@vial\376\033\000cinit__\371u>\002\201Aalloc\376\225  array \037data.\013\020\335#\257a\376\214cs.ASCII\377Ellipsis\377Sequence\372\344a.\351g__Pyx\376\001\000Dict_Ne\177xtRef__\215$\266\241\000__\342\"__\001\005g\277etitem\r\001d<0\001\027\000func\035\001\030\000sst\276@)\001imp\206`\3363\001main\003\002od\273ulM\002nam\002\003e\371wT\001\303 _chec\007ksuT\000\n\001?\004\025\001\220@\374\247 \037\001unpick6?\000En \005vt\351!\230\001\217qualO\005\327%\340&c\230\340b\277\001\363$ex\314\001\377@_\340\203\005\213`\262\006\003\006.\007tes\376\220@_is_cor\313ou\350`e\352@\221E_b_uffer\230`.\223e\377asyncio.\376&\006sbaseba\377tch_have\377rsine_km=c\300\204\002ify_\026\003\323a\016\n\006reg\222\204\001\016\003,\001\306 \357tracE\000ckc\037ountd\233!\000\002\230\001\276\316\207\003empty\347@o\347dee\247 \316\205\002err\377orflagsf\377loat64fo\217rmat\245\206\004\205\t\324\204\002i\377idindexi\257nt32\352As\000\002i_zelat\000\0001\004\000\2752\010\000slon\000\0001z\004\0002\010\000smem\236\207\001\372\226\207\001n\341Andimn}p\254@pyobj\265 \372\270 _\300\207\001packp\333op\335\001st\212 etd\227\205\004\243\207\002sf\000\306`rt\031\000\357psto\001\000ruc/ttar\372`_\200\000\002\005\363on\222`H\000upda\377tevalues\377xO\200\001\340""\004\007\200\377t\2103\210a\330\010\017\347\210q\330\000\013\r\014\013\2101\376-\001\030\230\004\230F\240!\377\2401\340\004\n\210\"\210\377F\220!\2203\220f\230\377B\230a\330\004\035\230Q\377\340\t\n\330\010\014\210E\377\220\025\220a\220q\330\014\377\024\220A\220U\320\032.\377\250a\250t\2601\260D\377\270\004\270A\270Q\330\004\356+  \240\0017\024+\2501\377\250D\260\001\260\024\260T\377\270\021\270$\270l\310!\376G\010\005\230R\230v\240R\r\240\315\000\030\230\000\n\026\001\r\006\354\000\337\024\220C\220q\036\002u\240\177C\240r\250\022\2503\245\000\377w\260b\270\003\2701\270\377G\3002\300S\310\001\310\377\025\310b\320PU\320U\357X\320XY\265\0014\210r\377\320\021!\240\022\2404\240\177q\250\004\250A\250Q";
-    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 1278, 1707);
+    #elif (CYTHON_COMPRESS_STRINGS) > 0 && (CYTHON_COMPRESS_STRINGS) <= 90 /* compression: lzss (1293 bytes) */
+static const char cstring[] = "\377 at 0x o\377bject>.:\377 <Memory\377View of \377<contigu\377ous and gdir%\001\007\rin\021\005\177strided\"\010o or \004\031><(\t\376A\006>?Canno\377t assign\377 to read\177-only m\240\002\375v\242\000Invali\377d mode, \347exp\305\000|\000\047c\047\376t\001\047fortra\237n\047, gH\000%\005s\357hape\222\000 ax\377is Note \373th\207 Cytho\373n \021\000delib\237eratek\000\320\001c\367ter!\001n PE\337P-484\212\"re\376\264!s subcl\366\246\000es\261!buil\373ti\260\000ypes.\377 If you \223ne\224 \303\000p\316\000%\tt\177hen set\200\000\367e \047\357\002atio\377n_typing\355\047\355$iv\242\000o F\377alse.add\375_\231 eapp/g\377eo_fast.\177pyxcoll\306@\376;\000s.abcdi\177sableen\002\001\357gcis\004\003dno\377 default\377 __reduc\277e__ du]\002n\367on-\302@vial\376\033\000cinit__\371u>\002\201Aalloc\376\225  array \037data.\013\020\335#\257a\376\214cs.ASCII\377Ellipsis\377Sequence\372\344a.\351g__Pyx\376\001\000Dict_Ne\177xtRef__\215$\266\241\000__\342\"__\001\005g\277etitem\r\001d<0\001\027\000func\035\001\030\000sst\276@)\001imp\206`\3363\001main\003\002od\273ulM\002nam\002\003e\371wT\001\303 _chec\007ksuT\000\n\001?\004\025\001\220@\374\247 \037\001unpick6?\000En \005vt\351!\230\001\217qualO\005\327%\340&c\230\340b\277\001\363$ex\314\001\377@_\340\203\005\213`\262\006\003\006.\007tes\376\220@_is_cor\313ou\350`e\352@\221E_b_uffer\230`.\223e\377asyncio.\376&\006sbaseba\377tch_have\377rsine_km=c\300\204\002ify_\026\003\323a\016\n\006reg\222\204\001\016\003,\001\306 \357tracE\000ckc\037ountd\233!\000\002\230\001\276\316\207\003empty\347@o\347dee\247 \316\205\002err\377orflagsf\377loat64fo\217rmat\245\206\004\205\t\324\204\002i\377idindexi\257nt32\352As\000\002i_zelat\000\0001\004\000\2752\010\000slon\000\0001z\004\0002\010\000smem\236\207\001\372\226\207\001n\341Andimn}p\254@pyobj\265 \372\270 _\300\207\001packp\333op\335\001st\212 etd\227\205\004\243\207\002sf\000\306`rt\031\000\357psto\001\000ruc/ttar\372`_\200\000\002\005\363on\222`H\000upda\377tevalues\377xO\200\001\340""\004\007\200\377t\2103\210f\220C\220\377t\2303\230a\330\010\017w\210q\330\021\0022\210Q\003\010\2733\210\024\005\013\21015\001\030\377\230\004\230F\240!\2401\377\340\004\n\210\"\210F\220\177!\2203\220f\230BA\000\377\004\035\230Q\340\t\n\330\377\010\014\210E\220\025\220a\377\220q\330\014\024\220A\220\377U\320\032.\250a\250t\377\2601\260D\270\004\270A\357\270Q\330\004+  \240\001\3767\024+\2501\250D\260\001\377\260\024\260T\270\021\270$\357\270l\310!G\010\005\230R\337\230v\240R\240\315\000\030\230P\000\n\026\001\r\006\354\000\024\374\000q\036\002\377u\240C\240r\250\022\250\3753\245\000w\260b\270\003\270\3771\270G\3002\300S\310\377\001\310\025\310b\320PU\277\320UX\320XY\265\0014\377\210r\320\021!\240\022\240\3774\240q\250\004\250A\250\001Q";
+    PyObject *data = __Pyx_DecompressString_LZSS(cstring, 1293, 1715);
     #define __Pyx_DecompressString_UNUSED
     if (unlikely(!data)) __PYX_ERR(0, 1, __pyx_L1_error)
     const char* const bytes = __Pyx_PyBytes_AsString(data);
     #if !CYTHON_ASSUME_SAFE_MACROS
     if (likely(bytes)); else { Py_DECREF(data); __PYX_ERR(0, 1, __pyx_L1_error) }
     #endif
-    #else /* compression: none (1707 bytes) */
-static const char bytes[] = " at 0x object>.: <MemoryView of <contiguous and direct><contiguous and indirect><strided and direct or indirect><strided and direct><strided and indirect>>?Cannot assign to read-only memoryviewInvalid mode, expected \047c\047 or \047fortran\047, got Invalid shape in axis Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the \047annotation_typing\047 directive to False.add_noteapp/geo_fast.pyxcollections.abcdisableenablegcisenabledno default __reduce__ due to non-trivial __cinit__unable to allocate array data.unable to allocate shape and strides.ASCIIEllipsisSequenceView.MemoryView__Pyx_PyDict_NextRef__annotate____class____class_getitem____dict____func____getstate____import____main____module____name____new____pyx_checksum__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_vtable____qualname____reduce____reduce_cython____reduce_ex____set_name____setstate____setstate_cython____test___is_coroutineabcallocate_bufferapp.geo_fastasyncio.coroutinesbasebatch_haversine_kmcclassify_batch_fastclassify_region_fastcline_in_tracebackcountdtypedtype_is_objectemptyencodeenumerateerrorflagsfloat64formatfortranhaversine_km_fastiidindexint32itemsitemsizelatlat1lat2latslonlon1lon2lonsmemviewmodennamendimnpnumpyobjoutout_viewpackpopregistersetdefaultshapesizestartstepstopstructtarget_lattarget_lonunpackupdatevaluesxO\200\001\340\004\007\200t\2103\210a\330\010\017\210q\330\004\007\200t\2103\210a\330\010\017\210q\330\004\007\200t\2103\210a\330\010\017\210q\330\004\013\2101\200\001\340\004\030\230\004\230F\240!\2401\340\004\n\210\"\210F\220!\2203\220f\230B\230a\330\004\035\230Q\340\t\n\330\010\014\210E\220\025\220a\220q\330\014\024\220A\220U\320\032.\250a\250t\2601\260D\270\004\270A\270Q\330\004\013\2101\200\001\340\004\030\230\004\230F\240!\2401\340\004\n\210\"\210F\220!\2203\220f\230B\230a\330\004 \240\001\340\t\n\330\010\014\210E\220\025\220a\220q\330\014\024\220A\220U\320\032+\2501\250D\260\001\260\024\260T""\270\021\270$\270l\310!\330\004\013\2101\200\001\340\004\030\230\005\230R\230v\240R\240q\330\004\030\230\005\230R\230v\240R\240q\330\004\030\230\005\230R\230q\330\004\030\230\005\230R\230q\330\004\024\220C\220q\230\005\230R\230u\240C\240r\250\022\2503\250a\250w\260b\270\003\2701\270G\3002\300S\310\001\310\025\310b\320PU\320UX\320XY\330\004\013\2104\210r\320\021!\240\022\2404\240q\250\004\250A\250Q";
+    #else /* compression: none (1715 bytes) */
+static const char bytes[] = " at 0x object>.: <MemoryView of <contiguous and direct><contiguous and indirect><strided and direct or indirect><strided and direct><strided and indirect>>?Cannot assign to read-only memoryviewInvalid mode, expected \047c\047 or \047fortran\047, got Invalid shape in axis Note that Cython is deliberately stricter than PEP-484 and rejects subclasses of builtin types. If you need to pass subclasses then set the \047annotation_typing\047 directive to False.add_noteapp/geo_fast.pyxcollections.abcdisableenablegcisenabledno default __reduce__ due to non-trivial __cinit__unable to allocate array data.unable to allocate shape and strides.ASCIIEllipsisSequenceView.MemoryView__Pyx_PyDict_NextRef__annotate____class____class_getitem____dict____func____getstate____import____main____module____name____new____pyx_checksum__pyx_state__pyx_type__pyx_unpickle_Enum__pyx_vtable____qualname____reduce____reduce_cython____reduce_ex____set_name____setstate____setstate_cython____test___is_coroutineabcallocate_bufferapp.geo_fastasyncio.coroutinesbasebatch_haversine_kmcclassify_batch_fastclassify_region_fastcline_in_tracebackcountdtypedtype_is_objectemptyencodeenumerateerrorflagsfloat64formatfortranhaversine_km_fastiidindexint32itemsitemsizelatlat1lat2latslonlon1lon2lonsmemviewmodennamendimnpnumpyobjoutout_viewpackpopregistersetdefaultshapesizestartstepstopstructtarget_lattarget_lonunpackupdatevaluesxO\200\001\340\004\007\200t\2103\210f\220C\220t\2303\230a\330\010\017\210q\330\004\007\200t\2102\210Q\330\010\017\210q\330\004\007\200t\2103\210a\330\010\017\210q\330\004\013\2101\200\001\340\004\030\230\004\230F\240!\2401\340\004\n\210\"\210F\220!\2203\220f\230B\230a\330\004\035\230Q\340\t\n\330\010\014\210E\220\025\220a\220q\330\014\024\220A\220U\320\032.\250a\250t\2601\260D\270\004\270A\270Q\330\004\013\2101\200\001\340\004\030\230\004\230F\240!\2401\340\004\n\210\"\210F\220!\2203\220f\230B\230a\330\004 \240\001\340\t\n\330\010\014\210E\220\025\220a\220q\330\014\024\220A\220U\320\032+\2501\250D""\260\001\260\024\260T\270\021\270$\270l\310!\330\004\013\2101\200\001\340\004\030\230\005\230R\230v\240R\240q\330\004\030\230\005\230R\230v\240R\240q\330\004\030\230\005\230R\230q\330\004\030\230\005\230R\230q\330\004\024\220C\220q\230\005\230R\230u\240C\240r\250\022\2503\250a\250w\260b\270\003\2701\270G\3002\300S\310\001\310\025\310b\320PU\320UX\320XY\330\004\013\2104\210r\320\021!\240\022\2404\240q\250\004\250A\250Q";
     PyObject *data = NULL;
     #define __Pyx_DecompressString_UNUSED
     #define __Pyx_DecompressString_LZSS_UNUSED
@@ -21693,7 +21708,7 @@ static int __Pyx_CreateCodeObjects(__pyx_mstatetype *__pyx_mstate) {
   {
     const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 2, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 12};
     PyObject* const varnames[] = {__pyx_mstate->__pyx_n_u_lat, __pyx_mstate->__pyx_n_u_lon};
-    __pyx_mstate_global->__pyx_codeobj_tab[0] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_app_geo_fast_pyx, __pyx_mstate->__pyx_n_u_classify_region_fast, __pyx_mstate->__pyx_kp_b_iso88591_t3a_q_t3a_q_t3a_q_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[0])) goto bad;
+    __pyx_mstate_global->__pyx_codeobj_tab[0] = __Pyx_PyCode_New(descr, varnames, __pyx_mstate->__pyx_kp_u_app_geo_fast_pyx, __pyx_mstate->__pyx_n_u_classify_region_fast, __pyx_mstate->__pyx_kp_b_iso88591_t3fCt3a_q_t2Q_q_t3a_q_1, tuple_dedup_map); if (unlikely(!__pyx_mstate_global->__pyx_codeobj_tab[0])) goto bad;
   }
   {
     const __Pyx_PyCode_New_function_description descr = {2, 0, 0, 6, (unsigned int)(CO_OPTIMIZED|CO_NEWLOCALS), 23};
