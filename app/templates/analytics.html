@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="card">
+    <h2>Метрики качества ML-модели ({{ ml_metrics.model_version }})</h2>
+    <ul>
+        <li>Размер выборки: <b>{{ ml_metrics.sample_count }}</b> реальных геообъектов (обучающая: <b>{{ ml_metrics.train_count }}</b>, тестовая: <b>{{ ml_metrics.test_count }}</b>)</li>
+        <li>Коэффициент детерминации (<b>R²</b>): <b>{{ ml_metrics.r2_score }}</b></li>
+        <li>Средняя абсолютная ошибка (<b>MAE</b>): <b>{{ ml_metrics.mae }}</b> (~${{ "{:,}".format(ml_metrics.mae_usd).replace(",", " ") }})</li>
+        <li>Корень из среднеквадратичной ошибки (<b>RMSE</b>): <b>{{ ml_metrics.rmse }}</b></li>
+    </ul>
+</div>
+
+<div class="card">
+    <h2>Пространственная сводка по кластерам</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Региональный кластер</th>
+                <th>Объектов</th>
+                <th>Средняя цена (USD)</th>
+                <th>Средний доход</th>
+                <th>Средний возраст</th>
+                <th>Широта (min..max)</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for r in regions %}
+            <tr>
+                <td>{{ r.region_name }}</td>
+                <td>{{ r.object_count }}</td>
+                <td><b>${{ "{:,}".format(r.avg_price_usd|int).replace(",", " ") }}</b></td>
+                <td>{{ r.avg_income }}</td>
+                <td>{{ r.avg_age }}</td>
+                <td>{{ r.min_lat }} .. {{ r.max_lat }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
