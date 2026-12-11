@@ -473,6 +473,11 @@ def build_report() -> None:
         "Листинг А.3 — Фрагмент потокового брокера (app/stream_broker.py)",
         (BASE_DIR / "app" / "stream_broker.py").read_text(encoding="utf-8")[:2900],
     )
+    add_code_block(
+        doc,
+        "Листинг А.4 — Фрагмент схемы БД SQLite в режиме WAL (app/database.py)",
+        (BASE_DIR / "app" / "database.py").read_text(encoding="utf-8")[:1300],
+    )
 
     doc.save(OUTPUT_DOCX)
     print("Saved report:", OUTPUT_DOCX)
